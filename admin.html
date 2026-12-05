@@ -15,16 +15,10 @@
       <h1>香江駿馬・後台控制台</h1>
       <p class="login-sub">管理賽事日、所有馬匹及匯入修改遊玩記錄</p>
       <form id="admin-login-form" class="login-form" autocomplete="off">
-        <label for="admin-pwd-input">管理員密碼</label>
-        <input
-          type="password"
-          id="admin-pwd-input"
-          placeholder="請輸入管理員密碼"
-          autofocus
-          required
-        />
-        <div id="admin-login-error" class="login-error hidden">❌ 密碼錯誤，請重新輸入！</div>
-        <button type="submit" class="btn-gold btn-lg btn-block">🔓 登入控制台</button>
+        <p>使用已授權的 Google 帳戶登入。</p>
+        <p id="admin-uid"></p>
+        <div id="admin-login-error" class="login-error hidden" role="alert"></div>
+        <button type="submit" class="btn-gold btn-lg btn-block">Google 登入／驗證管理員</button>
       </form>
       <a href="index.html" class="back-game-link">← 返回《香江駿馬》遊戲主頁</a>
     </div>
@@ -74,14 +68,14 @@
         </div>
 
         <div class="card" style="margin:0 0 16px;padding:16px">
-          <h3>🌐 全網官方資料發布（V2）</h3>
+          <h3>🌐 全網官方資料發布（V3）</h3>
           <p id="public-config-status">讀取官方資料中…</p>
-          <p>先儲存各分頁草稿，再準備 JSON、複製並到 GitHub 提交。部署後所有玩家重新載入並開始新賽日即可使用；現有賽日及房間不會中途改寫。</p>
-          <p>後台密碼只保護本機編輯介面，真正發布必須使用有 Repository 寫入權限的 GitHub 帳戶；不要輸入 GitHub token。</p>
+          <p>先儲存各分頁草稿，再按「發布至 Firebase」。所有玩家重新載入並開始新賽日即可使用；現有賽日及房間不會中途改寫。</p>
+          <p>管理員由 Firebase Authentication 及 Firestore Rules 驗證。草稿及本機存檔編輯不會自動公開。</p>
           <div class="head-actions" style="flex-wrap:wrap">
             <button type="button" id="btn-public-prepare" class="btn-gold btn-sm">準備發布 JSON</button>
             <button type="button" id="btn-public-copy" class="btn-secondary btn-sm">複製 JSON</button>
-            <a class="btn-primary btn-sm" href="https://github.com/hoyinlaw1017/hk-racing-simulator-v2/edit/main/config/public.json" target="_blank" rel="noopener noreferrer">在 GitHub 發布</a>
+            <button type="button" id="btn-public-publish-cloud" class="btn-primary btn-sm">☁️ 發布至 Firebase</button>
           </div>
           <textarea id="public-json" readonly rows="8" style="width:100%;margin-top:10px" placeholder="發布 JSON 預覽（不包含個人存檔）"></textarea>
           <div class="head-actions" style="flex-wrap:wrap">
@@ -509,7 +503,8 @@
     </main>
   </div>
 
-  <script src="js/data.js?v=2.4-public1"></script>
-  <script src="js/admin.js?v=2.4-public1"></script>
+  <script src="js/firebase-cloud.js?v=3.0-preview1"></script>
+  <script src="js/data.js?v=3.0-preview1"></script>
+  <script src="js/admin.js?v=3.0-preview1"></script>
 </body>
 </html>

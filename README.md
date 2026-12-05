@@ -1,3 +1,7 @@
+# 香江駿馬 V3.0 Cloud Preview
+
+**獨立開發分支，尚未正式部署。** Firebase Authentication、Firestore 官方設定及 UID 私有雲端存檔基礎。維持 V2 賽馬物理及 MQTT 同步；V3 MQTT 通道獨立，防止與 V2 混房。詳見 [Firebase 設定指南](docs/firebase-v3.md)。
+
 # 🏇 香江駿馬 V2.3 Alpha｜香港賽馬模擬遊戲 (Hong Kong Racing Simulator)
 
 > **即時線上暢玩（支援電腦、iOS / Android 手機，免安裝、免登入）：**  

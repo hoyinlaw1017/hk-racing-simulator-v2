@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#062b21" />
-  <title>香江駿馬 V2.4 Alpha｜香港賽馬模擬遊戲 (騎師模式 & 公眾下注)</title>
+  <title>香江駿馬 V3.0 Cloud Preview｜香港賽馬模擬遊戲 (騎師模式 & 公眾下注)</title>
   <link rel="stylesheet" href="css/style.css?v=26" />
 </head>
 <body>
@@ -32,6 +32,12 @@
     </div>
 
     <div class="topbar-right">
+      <div class="cloud-panel" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+        <button type="button" id="btn-cloud-login" class="btn-icon-text">☁️ Google 登入</button>
+        <button type="button" id="btn-cloud-save" class="btn-icon-text" disabled>雲端儲存</button>
+        <button type="button" id="btn-cloud-load" class="btn-icon-text" disabled>載入雲端</button>
+        <span id="cloud-status" role="status" style="font-size:12px">連接 Firebase…</span>
+      </div>
       <div class="venue-selector">
         <label for="select-meeting" class="sr-only">選擇賽馬日</label>
         <select id="select-meeting" title="切換香港賽馬會賽馬日">
@@ -934,14 +940,15 @@
 
   <!-- 載入 MQTT.js (WSS 跨網絡實時聯機，免 NAT/防火牆阻擋) 與遊戲模組 -->
   <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';document.head.appendChild(s);"></script>
-  <script src="js/data.js?v=2.4-public1"></script>
+  <script src="js/firebase-cloud.js?v=3.0-preview1"></script>
+  <script src="js/data.js?v=3.0-preview1"></script>
   <script src="js/audio.js?v=26"></script>
   <script src="js/commentary.js?v=26"></script>
   <script src="js/betting.js?v=26"></script>
   <script src="js/engine.js?v=2.3.1-mp1"></script>
   <script src="js/renderer.js?v=2.2.0-alpha"></script>
   <script src="js/replay.js?v=26"></script>
-  <script src="js/multiplayer.js?v=2.3.2-mp2"></script>
-  <script src="js/app.js?v=2.4-public1"></script>
+  <script src="js/multiplayer.js?v=3.0-preview1"></script>
+  <script src="js/app.js?v=3.0-preview1"></script>
 </body>
 </html>

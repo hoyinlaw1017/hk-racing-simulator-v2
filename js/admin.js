@@ -7,10 +7,8 @@
 // ============================================================
 
 (() => {
-  const ADMIN_PASSWORD = 'admin';
-  const AUTH_KEY = 'hk_admin_authed_v1';
-  const SAVE_KEY = 'hk_racing_sim_save_v1';
-  const SESSION_SAVE_KEY = 'hk_racing_sim_session_v1';
+  let SAVE_KEY='hk_racing_sim_save_v3:guest';
+  let SESSION_SAVE_KEY='hk_racing_sim_session_v3:guest';
 
   const CLASS_PRESETS = [
     { tag: 'G1', cls: '國際一級賽', minRating: 108, maxRating: 134, prize: 26000000 },
@@ -90,33 +88,20 @@
     initAdminData();
   }
 
-  function bindAuth() {
-    if (sessionStorage.getItem(AUTH_KEY) === '1') {
-      unlockConsole();
-    }
-
-    $('admin-login-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const val = ($('admin-pwd-input').value || '').trim();
-      if (val === ADMIN_PASSWORD) {
-        sessionStorage.setItem(AUTH_KEY, '1');
-        $('admin-login-error').classList.add('hidden');
-        $('admin-pwd-input').value = '';
-        unlockConsole();
-      } else {
-        $('admin-login-error').classList.remove('hidden');
-        $('admin-pwd-input').focus();
-        $('admin-pwd-input').select();
-      }
+  async function authorize(){
+    const u=HKCloud.currentUser();
+    if(!u){$('admin-login-error').textContent='請使用 Google 帳戶登入';$('admin-login-error').classList.remove('hidden');return;}
+    $('admin-uid').textContent='UID：'+u.uid;
+    if(!await HKCloud.isAdmin()){ $('admin-login-error').textContent='帳戶未授權。請由 Firebase Console 建立 admins/'+u.uid+'，active=true（boolean）。';$('admin-login-error').classList.remove('hidden');return;}
+    SAVE_KEY='hk_racing_sim_save_v3:'+u.uid;SESSION_SAVE_KEY='hk_racing_sim_session_v3:'+u.uid;
+    await HKData.loadPublicConfig();HKData.restoreAdminDraft();unlockConsole();
+  }
+  function bindAuth(){
+    $('admin-login-form').addEventListener('submit',async e=>{
+      e.preventDefault();try{if(!HKCloud.currentUser())await HKCloud.login();await authorize();}catch(err){$('admin-login-error').textContent=err.message;$('admin-login-error').classList.remove('hidden');}
     });
-
-    $('btn-admin-logout').addEventListener('click', () => {
-      sessionStorage.removeItem(AUTH_KEY);
-      $('admin-app').classList.add('hidden');
-      $('admin-login-screen').classList.remove('hidden');
-      $('admin-pwd-input').value = '';
-      $('admin-pwd-input').focus();
-    });
+    $('btn-admin-logout').addEventListener('click',async()=>{await HKCloud.logout();location.reload();});
+    HKCloud.ready().then(()=>{if(HKCloud.currentUser())return authorize();}).catch(err=>{$('admin-login-error').textContent=err.message;$('admin-login-error').classList.remove('hidden');});
   }
 
   // ==================== 初始化管理資料 ====================
@@ -171,8 +156,21 @@
     $('public-json').value='';
   }
   function bindPublicationEvents(){
-    $('btn-public-prepare').addEventListener('click',()=>{try{$('public-json').value=HKData.getPublicationJSON();showToast('✅ 已準備 JSON，請複製並在 GitHub 提交。');}catch(e){showToast(e.message,true);}});
-    $('btn-public-copy').addEventListener('click',async()=>{const el=$('public-json');if(!el.value){showToast('請先準備發布資料',true);return;}try{await navigator.clipboard.writeText(el.value);showToast('✅ 已複製，請在 GitHub 取代全部內容。');}catch(_){el.focus();el.select();showToast('請手動複製已選取 JSON。');}});
+    $('btn-public-prepare').addEventListener('click',()=>{try{$('public-json').value=HKData.getPublicationJSON();showToast('✅ 已準備 JSON，可複製備份或發布至 Firebase。');}catch(e){showToast(e.message,true);}});
+    $('btn-public-publish-cloud').addEventListener('click',async()=>{
+      const btn=$('btn-public-publish-cloud');btn.disabled=true;
+      try{
+        const info=HKData.getPublicConfigInfo();
+        if(!['firebase','firebase-empty'].includes(info.source))throw Error('未讀取 Firestore 官方資料，請確認 Rules 及連線後重新整理');
+        const doc=JSON.parse(HKData.getPublicationJSON());
+        if(!confirm('確定向全網發布此已儲存草稿？'))return;
+        await HKCloud.publishOfficial(doc,info.source==='firebase-empty'?null:info.revision);
+        await HKData.loadPublicConfig();syncFromHKData();renderMeetingSidebar();renderMeetingEditor();renderOverseasTable();renderLocalHorsesGrid();refreshPublicationStatus();
+        showToast('✅ 已發布至 Firestore；玩家重新載入並開始新賽日後生效');
+      }catch(e){showToast(e.message,true);}
+      finally{btn.disabled=false;}
+    });
+    $('btn-public-copy').addEventListener('click',async()=>{const el=$('public-json');if(!el.value){showToast('請先準備發布資料',true);return;}try{await navigator.clipboard.writeText(el.value);showToast('✅ 已複製，可備份或發布至 Firebase。');}catch(_){el.focus();el.select();showToast('請手動複製已選取 JSON。');}});
     $('btn-public-fixed').addEventListener('click',()=>{
       if(!state.liveSession?.meeting){showToast('沒有本機賽日',true);return;}
       if(!confirm('發布目前完整排位表為該範本的固定賽日？不包含個人賽果、重播或餘額。'))return;
@@ -1162,5 +1160,5 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', async()=>{await HKData.loadPublicConfig();HKData.restoreAdminDraft();bindAuth();});
+  document.addEventListener('DOMContentLoaded', bindAuth);
 })();

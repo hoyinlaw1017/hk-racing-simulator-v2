@@ -264,7 +264,7 @@ const HKData = (() => {
   // 配備固定主戰騎師，一般無法選騎；惟結餘足夠買起策騎權，或熟練騎師 (累計 >= 3 冠) 獲外隊練馬師誠邀出戰奪冠享巨額加碼獎金！
   // 採用「同日零重複＋跨日 40 匹輪替記憶＋按途程派遺專才」機制，確保每場國際大賽陣容常新！
   const OVERSEAS_VETERAN_WINS = 3;
-  const OVERSEAS_RECENT_KEY = 'hk_racing_recent_overseas_v1';
+  const OVERSEAS_RECENT_KEY = 'hk_racing_recent_overseas_v3';
 
   const OVERSEAS_COUNTRIES = {
     JPN: { code: 'JPN', name: '日本', flag: '🇯🇵' },
@@ -998,8 +998,8 @@ const HKData = (() => {
   }
 
   // ==================== 管理員後台設定持久化 (賽事日範本 / 本地馬匹 / 外隊馬匹庫) ====================
-  const ADMIN_CONFIG_KEY = 'hk_racing_admin_draft_v2';
-  const PUBLIC_CACHE_KEY = 'hk_racing_public_config_cache_v2';
+  const ADMIN_CONFIG_KEY = 'hk_racing_admin_draft_v3';
+  const PUBLIC_CACHE_KEY = 'hk_racing_public_config_cache_v3';
   const MAX_CONFIG_BYTES = 384000;
   let publicInfo = {revision:'builtin',source:'builtin'};
   let fixedMeetings = [];
@@ -1150,6 +1150,17 @@ const HKData = (() => {
     fixedMeetings=c.fixedMeetings;publicInfo={revision:c.revision,source};
   }
   async function loadPublicConfig(){
+    if(typeof HKCloud!=='undefined'){
+      let timeout;
+      try{
+        const cloud=await Promise.race([HKCloud.readOfficial(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('雲端設定逾時')),5000);})]);
+        if(cloud){applyPublished(cloud,'firebase');return {...publicInfo};}
+        // An empty collection is intentionally different from a network error.
+        applyPublished({schemaVersion:1,revision:'firebase-empty',config:{},fixedMeetings:[]},'firebase-empty');
+        return {...publicInfo};
+      }catch(_){ /* retain the bundled release as offline fallback */ }
+      finally{clearTimeout(timeout);}
+    }
     let timer;
     try{
       const controller=new AbortController();timer=setTimeout(()=>controller.abort(),5000);
@@ -1196,7 +1207,7 @@ const HKData = (() => {
   }
   function removeFixedMeeting(id){fixedMeetings=fixedMeetings.filter(m=>m.templateId!==id);return storeDraft();}
   function getPublicationJSON(){
-    check(publicInfo.source==='network','請先連線重新載入官方設定');
+    check(['network','firebase','firebase-empty'].includes(publicInfo.source),'請先連線重新載入官方設定');
     const raw=JSON.stringify(makeDraft(new Date().toISOString()),null,2)+'\n';
     check(new TextEncoder().encode(raw).length<=MAX_CONFIG_BYTES,'發布檔過大，請減少固定賽日');
     return raw;

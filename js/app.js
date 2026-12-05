@@ -4,8 +4,52 @@
 // ============================================================
 
 (() => {
-  const SAVE_KEY = 'hk_racing_sim_save_v1';
-  const SESSION_SAVE_KEY = 'hk_racing_sim_session_v1';
+  let SAVE_KEY = 'hk_racing_sim_save_v3:guest';
+  let SESSION_SAVE_KEY = 'hk_racing_sim_session_v3:guest';
+  let cloudUid=null, cloudRevision=null, cloudBusy=false, cloudAuto=false, cloudTimer=null, cloudDirty=false;
+  function cloudStatus(msg){const el=$('cloud-status');if(el)el.textContent=msg;}
+  function cloudSafe(){return !isMpRoom() && !(state.engine && state.engine.phase!=='finished' && $('view-race')?.classList.contains('active'));}
+  function scheduleCloudSave(){
+    if(!cloudAuto||!cloudUid||cloudRevision===null||!cloudSafe())return;
+    cloudDirty=true;
+    if(cloudTimer||cloudBusy)return;
+    cloudTimer=setTimeout(()=>{cloudTimer=null;uploadCloud(false);},3000);
+  }
+  async function uploadCloud(manual){
+    if(!cloudUid||cloudRevision===null||cloudBusy||!cloudSafe()){if(manual)cloudStatus('請先登入、載入雲端，並離開聯機／賽事。');return;}
+    if(!manual&&!cloudDirty)return;
+    cloudBusy=true;cloudDirty=false;
+    try{cloudRevision=await HKCloud.writeSave(cloudUid,state.profile,buildSessionPayload(),cloudRevision);cloudStatus('已同步雲端 v'+cloudRevision);}
+    catch(e){cloudAuto=false;cloudStatus('同步暫停：'+e.message+'。本機備份保留。');}
+    finally{cloudBusy=false;if(cloudAuto&&cloudDirty)scheduleCloudSave();}
+  }
+  async function fetchCloudSave(){
+    if(!cloudUid||cloudBusy||!cloudSafe())return;
+    cloudBusy=true;cloudAuto=false;
+    if(cloudTimer){clearTimeout(cloudTimer);cloudTimer=null;}
+    try{
+      const s=await HKCloud.readSave(cloudUid);
+      if(s.data&&!applySessionPayload(s.data.session))throw Error('雲端賽日無效');
+      if(s.data){state.profile=normalizeProfile(s.data.profile);saveProfile();saveSessionState();updateTopbar();}
+      cloudRevision=s.revision;cloudAuto=true;cloudDirty=false;
+      cloudStatus(s.data?'已載入雲端 v'+s.revision:'新帳戶，尚無雲端存檔；可手動儲存');
+    }catch(e){cloudRevision=null;cloudStatus('未能載入雲端：'+e.message);}
+    finally{cloudBusy=false;}
+  }
+  function bindCloudControls(){
+    $('btn-cloud-login').addEventListener('click',async()=>{
+      if(!cloudSafe()||cloudBusy){cloudStatus('請先完成賽事、離開房間及等候儲存完成');return;}
+      try{
+        if(HKCloud.currentUser()){
+          if(!confirm('登出後會返回訪客存檔。未同步的進度仍保留在此帳戶的本機備份。'))return;
+          await HKCloud.logout();
+        }else await HKCloud.login();
+        location.reload();
+      }catch(e){cloudStatus('登入／登出失敗：'+e.message);}
+    });
+    $('btn-cloud-save').addEventListener('click',()=>uploadCloud(true));
+    $('btn-cloud-load').addEventListener('click',()=>{if(confirm('以雲端版本取代目前進度？建議先匯出本機備份。'))fetchCloudSave();});
+  }
 
   // 持久化玩家資料
   function normalizeProfile(parsed) {
@@ -94,6 +138,7 @@
     if (isMpRoom()) return;
     saveProfile();
     saveSessionState();
+    scheduleCloudSave();
   }
 
   function applySessionPayload(parsed) {
@@ -255,6 +300,13 @@
 
   // ==================== 初始化 ====================
   async function init() {
+    let timeout;
+    try{
+      const u=await Promise.race([HKCloud.ready(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Firebase 逾時')),5000);})]);
+      if(u){cloudUid=u.uid;SAVE_KEY='hk_racing_sim_save_v3:'+u.uid;SESSION_SAVE_KEY='hk_racing_sim_session_v3:'+u.uid;}
+    }catch(_){}
+    finally{clearTimeout(timeout);}
+    state.profile=loadProfile();
     const config = await HKData.loadPublicConfig();
     document.documentElement.dataset.configRevision=config.revision;
     populateMeetingSelects();
@@ -270,6 +322,9 @@
     }
     updateTopbar();
     startOddsTicker();
+    bindCloudControls();
+    if(cloudUid){$('btn-cloud-login').textContent='登出 Google';$('btn-cloud-save').disabled=false;$('btn-cloud-load').disabled=false;await fetchCloudSave();}
+    else cloudStatus('訪客模式（本機）；登入 Google 可使用雲端存檔');
     checkInviteUrlParam();
   }
 
