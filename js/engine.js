@@ -9,6 +9,7 @@ const HKRaceEngine = (() => {
   const HORSE_SPEED_LIMIT = 19.7; // m/s; provisional calibration, not a biological absolute
   const BODY_LENGTH_M = 1.70; // forgiving collision core; margins still use 2.45m
   const LANE_CLEARANCE = 0.32; // renderer lane units; gate spacing is at least 0.50
+  const MAX_REPLAY_INPUT_EVENTS = 12000;
   const LANE_WIDTH_M = 1.0; // approximate physical lane width, not a surveyed track
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -58,6 +59,7 @@ const HKRaceEngine = (() => {
           : []);
       this.humanPlayers = humanList;
       this.casualJockey = this.mode === 'jockey' && !(options.humanPlayers && options.humanPlayers.length) && options.difficulty !== 'standard';
+      this.difficulty = this.mode !== 'jockey' ? 'not-applicable' : this.casualJockey ? 'assisted' : 'standard';
       this.controllers = {};
       humanList.forEach(hp => {
         this.controllers[hp.id] = {
@@ -129,6 +131,9 @@ const HKRaceEngine = (() => {
       // 賽事重播關鍵影格錄製 (約 12.5 fps 採樣，重播時 60fps 線性插值)
       this.replayFrames = [];
       this.replayEvents = [];
+      this.replayInputs = [];
+      this.replayInputsDropped = 0;
+      this._lastInputMasks = new Map();
       this._replaySampleAccum = 0;
 
       this._initRunners();
@@ -177,6 +182,26 @@ const HKRaceEngine = (() => {
         });
       }
       this.onCommentary(localMsg, { ...meta, rawMsg });
+    }
+
+    _recordInput(n, kind, detail = {}) {
+      if (this.replayInputs.length >= MAX_REPLAY_INPUT_EVENTS) {
+        this.replayInputsDropped++;
+        return;
+      }
+      this.replayInputs.push({t: this.raceClockSec, n, kind, ...detail});
+    }
+
+    // Record applied control changes, not browser key events or personal identifiers.
+    _recordControlChanges() {
+      for (const ctrl of Object.values(this.controllers)) {
+        const i = ctrl.input;
+        const mask = (i.up ? 1 : 0) | (i.down ? 2 : 0) | (i.hold ? 4 : 0) | (i.urge ? 8 : 0);
+        if (this._lastInputMasks.get(ctrl.horseNum) !== mask) {
+          this._lastInputMasks.set(ctrl.horseNum, mask);
+          this._recordInput(ctrl.horseNum, 'control', {mask});
+        }
+      }
     }
 
     _recordReplayFrame(force = false) {
@@ -247,9 +272,18 @@ const HKRaceEngine = (() => {
           ? (typeof horse.overseasStamMult === 'number' ? horse.overseasStamMult : 1.0)
           : 1.0;
 
-        let maxSpeed = baseTopSpeed * going.speedMod * (1 + (trackAdaptSpeedMult - 1) * (horse.isOverseas ? 0.80 : 0.50)) * paddockSpdMult;
+        // Raw adaptation fields are retained for legacy race fixtures and scouting.
+        // Compress negative overseas effects only; positive form remains meaningful.
+        const adaptSpeedWeight = horse.isOverseas ? (trackAdaptSpeedMult < 1 ? 0.45 : 0.80) : 0.50;
+        let maxSpeed = baseTopSpeed * going.speedMod * (1 + (trackAdaptSpeedMult - 1) * adaptSpeedWeight) * paddockSpdMult;
         // 體力上限 & 耐力消耗效率 (耐力 90 分真正具備持久鐵肺，與耐力 65 分有顯著差別！)
-        let maxStamina = (100 + (horse.stats.stamina - 75) * 1.15) * going.staminaMod * paddockStamMult * trackAdaptStamMult * clamp(1 - (horse.weight - 122) * 0.003, 0.90, 1.08);
+        const goingEnergy = 1 + (going.staminaMod - 1) * (going.staminaMod < 1 ? 0.50 : 1);
+        const adaptEnergy = 1 + (trackAdaptStamMult - 1) * (trackAdaptStamMult < 1 ? 0.40 : 1);
+        const rawCombined = goingEnergy * paddockStamMult * adaptEnergy;
+        // Soft knee preserves distinctions while avoiding multiplicative collapse.
+        const conditionEnergy = rawCombined < 0.90 ? 0.90 + (rawCombined - 0.90) * 0.35 : rawCombined;
+        const energyStress = clamp((1 - goingEnergy) * 8 + (1 - adaptEnergy) * 6 + Math.max(0, 1 - paddockStamMult) * 2, 0, 1);
+        let maxStamina = (100 + (horse.stats.stamina - 75) * 1.15) * conditionEnergy * clamp(1 - (horse.weight - 122) * 0.003, 0.90, 1.08);
         let stamEff = Math.max(0.76, Math.min(1.18, 1.14 - ((horse.stats.stamina - 60) / 38) * 0.34));
         // 加速度與爆發力
         let accelPower = 0.85 + (horse.stats.accel - 60) * 0.016;
@@ -287,6 +321,7 @@ const HKRaceEngine = (() => {
           stamina: maxStamina,
           maxStamina,
           stamEff,
+          energyStress: vehicle === 'horse' ? energyStress : 0,
           accelPower,
           stridePhase: this._rng() * Math.PI * 2,
           whipBoostTimer: 0,
@@ -367,8 +402,11 @@ const HKRaceEngine = (() => {
       const runner = this.runners.find(r => r.humanPlayerId === playerId);
       if (!runner || runner.finished) return null;
       const isLocal = playerId === this.localPlayerId;
+      // Log attempts separately from outcomes, including cooldown-rejected taps.
+      this._recordInput(runner.horse.number, 'action', {phase: this.phase});
 
       const emitFeedback = (category, ev) => {
+        this._recordInput(runner.horse.number, 'feedback', {category, type: ev.type});
         if (isLocal) {
           if (category === 'gate') this.onGateEvent(ev);
           else this.onWhipFeedback(ev);
@@ -468,9 +506,14 @@ const HKRaceEngine = (() => {
 
         // Repeated taps during an active boost do not waste energy.
         if (runner.whipBoostTimer > 0.08) return null;
-        const budgetReserve = runner.maxStamina * (0.12 + 0.62 * remaining / this.race.distance);
-        if ((!inWheelWhipZone && runner.stamina < budgetReserve) ||
-            (inWheelWhipZone && remaining > 25 && runner.stamina < runner.maxStamina * 0.055)) {
+        const timeLeft = Math.max(0, remaining / Math.max(10, runner.maxSpeed * 0.94));
+        const predictedCost = (inWheelWhipZone ? 1.8 : 3.6) * whipEff;
+        const reserveFraction = 0.12 + 0.62 * remaining / this.race.distance;
+        const finishReserve = runner.maxStamina * 0.055 * clamp(remaining / 100, 0, 1);
+        const runningReserve = timeLeft * 0.24 * whipEff;
+        const budgetReserve = Math.max(runner.maxStamina * reserveFraction, runningReserve + finishReserve);
+        if ((!inWheelWhipZone && runner.stamina - predictedCost < budgetReserve) ||
+            (inWheelWhipZone && remaining > 25 && runner.stamina - predictedCost < runningReserve + finishReserve)) {
           ctrl.whipCooldown = 0.28;
           if (isLocal) this.whipCooldown = ctrl.whipCooldown;
           return emitFeedback('whip', { type: 'tired', text: '留力保護：稍後再催策，保留末段體力！' });
@@ -631,6 +674,7 @@ const HKRaceEngine = (() => {
 
       // Playback changes the number of fixed steps, never their physical duration.
       const simDt = clampedDt * TIME_SCALE;
+      this._recordControlChanges();
       this.raceClockSec += simDt;
 
       // 判斷彎道與馬場圈長 (與 renderer.js 真實馬場環形小地圖 100% 同步！)
@@ -717,8 +761,13 @@ const HKRaceEngine = (() => {
           } else {
             const short = clamp((1600 - dist) / 600, 0, 1);
             const late = clamp((progress - 0.55) / 0.35, 0, 1);
-            const timeLeft = Math.max(1, remaining / Math.max(12, r.maxSpeed * 0.96));
-            const budget = Math.max(0, r.stamina - r.maxStamina * 0.11) / timeLeft / r.stamEff;
+            const stress = r.energyStress || 0;
+            const timeLeft = Math.max(1, remaining / Math.max(10, r.maxSpeed * (0.96 - 0.025 * stress)));
+            // Account for boost energy already committed, and release the reserve near the finish.
+            const release = clamp(1 - remaining / 200, 0, 1);
+            const reserve = r.maxStamina * (0.11 - 0.045 * release + 0.025 * stress * (1 - late));
+            const committedBoost = Math.min(timeLeft, r.whipBoostTimer * TIME_SCALE) * 0.25 * clamp((r.whipPower - 1) / 0.065, 0, 1.5) * r.stamEff;
+            const budget = Math.max(0, r.stamina - reserve - committedBoost) / timeLeft / r.stamEff;
             const sustainable = 0.84 + 0.24 * Math.sqrt(Math.max(0, (budget - 0.20) / 1.02));
             const reserveTarget = 0.13 + 0.72 * (1 - progress);
             const surplus = curStamPct - reserveTarget;
@@ -727,7 +776,8 @@ const HKRaceEngine = (() => {
             const sprintAssist = clamp((dist - 1000) / 200, 0, 1);
             const cruise = 0.939 + short * 0.042 - 0.012 * (1 - sprintAssist) + 0.038 * late + bias * (1 - 2 * late) + clamp(surplus * 0.20, -0.07, 0.04);
             const desired = cruise + (inp.hold ? -0.045 : inp.urge ? (0.040 + 0.033 * late) * (0.35 + 0.65 * sprintAssist) : 0);
-            effort = Math.min(desired, sustainable + 0.02 + 0.045 * late);
+            // Gradually reduce the permitted overspend when the horse is under adverse conditions.
+            effort = Math.min(desired, sustainable + (0.02 + 0.045 * late) * (1 - 0.65 * stress));
             r.paceLimited = inp.urge && effort < desired - 0.008;
           }
 
@@ -1311,7 +1361,11 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '2.2.0-alpha',
+          physicsRevision: '2.3.0-alpha',
+          difficulty: this.difficulty,
+          seed: this.seed,
+          inputEvents: this.replayInputs,
+          inputEventsDropped: this.replayInputsDropped,
           marginBasis: 'distance-at-winner-crossing'
         }
       });

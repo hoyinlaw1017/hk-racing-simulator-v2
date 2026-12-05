@@ -1,0 +1,11 @@
+# 香江駿馬 V2 — 開發規範
+
+- 僅更新獨立 V2 repository；不得改動 V1 main 或其部署。
+- 保留完整 AI 模式，不加隱藏玩家勝率、強制馬群靠攏或結果操縱。若改 AI、碰撞或操控須明確記錄。
+- 每批最多20場、每情境最多3個固定種子、每次對話最多2輪調參及60場總計；每場最多24000更新步，測試程式每次15秒執行預算。超限或錯誤即停止並報告，不自動重試。
+- 預設只執行最相關的一個測試。不要將全部測試串接無限循環。
+- 小樣本僅用於回歸及方向性檢查；不得宣稱統計校準完成。真人遊玩體驗優先。
+- 每次更新 README 版本、變更記錄、實際測試結果與未驗證事項；重播保持向後相容。不得上傳原始私人重播及操作紀錄作 fixtures。
+- `node tests/adaptation-regression.cjs [1|2]`（最多16場）
+- `node tests/playability-regression.cjs [mid|spam|late|idle|manual|ai] [1|2] [standard|assisted]`（最多14場）
+- `node tests/racing-regression.cjs [1|2|3]`（最多19場）

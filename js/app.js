@@ -2821,6 +2821,9 @@
         winnerTime: rd.winnerTime || 0,
         engineVersion: rd.engineVersion || 1,
         physicsRevision: rd.physicsRevision || null,
+        difficulty: rd.difficulty ?? null,
+        seed: rd.seed ?? null,
+        ...(Array.isArray(rd.inputEvents) ? { inputEvents: rd.inputEvents, inputEventsDropped: rd.inputEventsDropped || 0 } : {}),
         marginBasis: rd.marginBasis || 'legacy'
       }
     };

@@ -752,6 +752,7 @@ const HKData = (() => {
       let surfaceFit = 1.0;
       let goingFit = 1.0;
       let overseasAdapt = null;
+      // Raw scouting indices: engine V2.3 compresses adverse effects for every runner.
       let overseasFit = 1.0;
       let overseasStamMult = 1.0;
       let overseasAdaptLabel = null;
