@@ -378,14 +378,14 @@
       list.innerHTML = isFpv
         ? `
           <li><kbd>Space</kbd> <strong>開閘反應 & 節奏打鞭</strong>：開閘瞬間按下搶先彈出；中段對準黃金區間打鞭加速。</li>
-          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：進入最後 200 米免睇節奏條且無上限，狂按 <kbd>Space</kbd> 必出完美打鞭，後上／中置馬爆發最強！</li>
+          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：最後200米免睇節奏，等加速完結再按 <kbd>Space</kbd>；配速保護避免浪費體力。</li>
           <li><kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd> <strong>左右移欄走位</strong>：香港右轉賽道向右貼近純白內欄慳位、向左移出外疊望空衝刺。</li>
-          <li><kbd>↑</kbd> / <kbd>W</kbd> <strong>推騎</strong> ・ <kbd>↓</kbd> / <kbd>S</kbd> <strong>收韁留力</strong>：躲於前馬後「遮擋」回氣更快，留力入直路後勁驚人！</li>
+          <li><kbd>↑</kbd> / <kbd>W</kbd> <strong>推騎</strong> ・ <kbd>↓</kbd> / <kbd>S</kbd> <strong>收韁留力</strong>：躲於前馬後「遮擋」可減少消耗，留力入直路後勁驚人！</li>
           <li><kbd>V</kbd> <strong>即時切換視角</strong>：隨時於「第一人稱」與「橫向視角」之間切換。</li>
         `
         : `
           <li><kbd>Space</kbd> <strong>開閘反應 & 節奏打鞭</strong>：開閘瞬間按下搶先彈出；直路對準黃金區間打鞭加速。</li>
-          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：進入最後 200 米無須管下鞭時機，狂按 <kbd>Space</kbd> 必中完美連打，極利後上馬反超！</li>
+          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：最後200米免睇節奏，亮燈再按 <kbd>Space</kbd>；推騎會輔助尋找空位。</li>
           <li><kbd>↑</kbd> <kbd>↓</kbd> 或 <kbd>W</kbd> <kbd>S</kbd> <strong>上下移欄走位</strong>：依鏡頭自動對應內外欄方向（對面直路內欄在下方，最後直路內欄在上方）。</li>
           <li><kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd> <strong>前推／收韁控速</strong>：順著馬匹奔跑方向按為推騎、反方向為收韁留力！</li>
           <li><kbd>V</kbd> <strong>即時切換視角</strong>：隨時切換至「騎師第一人稱視角」！</li>
@@ -1964,6 +1964,7 @@
       localPlayerId: isMpHost() ? HKMultiplayer.getMyId() : 'local',
       playerHorseNum: state.mode === 'jockey' ? state.jockeyMountNum : null,
       vehicleType: state.mode === 'jockey' ? state.jockeyVehicle : 'horse',
+      difficulty: $('jockey-difficulty')?.value || 'assisted',
       overseasMode: state.mode === 'jockey' ? soloOverseasMode : null,
       humanPlayers: mpHumanPlayers,
       betHorseNums: betHorseNumsArr,
@@ -2245,7 +2246,7 @@
           ? '🏎️🔥 最後 200 米！DRS+ERS 終極超頻模式！狂按 Space！'
           : isVehicle
             ? '🏍️🔥 最後 200 米！紅線全油門氮氣狂飆！狂按 Space！'
-            : '🔥 最後 200 米！車輪鞭解鎖！狂按 Space 必完美！';
+            : '🔥 最後 200 米！免睇節奏，亮燈再按 Space！';
         showCanvasToast(wToast, '#ef4444', 2200);
         HKSound.playCountdown(false);
       }
@@ -2285,15 +2286,15 @@
           whipBtn.classList.toggle('sweet-glow', !inWheelWhip && p.stamina >= 4);
         }
       } else if (inWheelWhip) {
-        $('pad-whip-label').textContent = '🔥 車輪鞭連打！';
-        if (whipHint) whipHint.textContent = p.stamina < 4 ? '體力已盡！' : '免睇節奏狂按必完美！';
+        $('pad-whip-label').textContent = '🔥 末段催策！';
+        if (whipHint) whipHint.textContent = p.stamina < 4 ? '體力已盡！' : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : '免睇節奏・亮燈再按';
         if (whipBtn) {
           whipBtn.classList.remove('sweet-glow');
-          whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= 4);
+          whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= 4 && p.whipBoostTimer <= 0.08 && eng.whipCooldown <= 0);
         }
       } else {
         $('pad-whip-label').textContent = '節奏打鞭';
-        const inSweetSpot = Math.abs(eng.rhythmValue - 0.5) <= 0.135 && eng.whipCooldown <= 0 && eng.whipsUsed < eng.maxWhips && p.stamina >= 8;
+        const inSweetSpot = p.whipBoostTimer <= 0.08 && Math.abs(eng.rhythmValue - 0.5) <= 0.135 && eng.whipCooldown <= 0 && eng.whipsUsed < eng.maxWhips && p.stamina >= 8;
         if (whipBtn) {
           whipBtn.classList.remove('wheel-whip-glow');
           whipBtn.classList.toggle('sweet-glow', inSweetSpot);
@@ -2301,7 +2302,7 @@
         if (whipHint) {
           whipHint.textContent = eng.whipsUsed >= eng.maxWhips
             ? '等最後200m車輪鞭！'
-            : inSweetSpot ? '✨ 黃金時機！快按！' : '亮金光即按！';
+            : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : inSweetSpot ? '✨ 黃金時機！快按！' : '亮金光即按！';
         }
       }
 
@@ -2314,12 +2315,18 @@
           ? (inWheelWhip ? '🏎️🔥 最後200米 DRS 全開極速衝線！' : '🏎️ F1 方程式搞怪出擊（娛樂賽無獎金）')
           : (inWheelWhip ? '🏍️🔥 最後200米 紅線全油門衝線！' : '🏍️ 重機電單車搞怪出擊（娛樂賽無獎金）');
         tag.className = 'status-tag boost';
+      } else if (p.laneBlocked) {
+        tag.textContent = '⚠️ 側邊有馬・保持方向待空位';
+        tag.className = 'status-tag warn';
       } else if (p.isBoxed) {
-        tag.textContent = '⚠️ 前方塞車受阻！快移欄';
+        tag.textContent = '⚠️ 前馬受阻・推騎輔助望空／手動移欄';
         tag.className = 'status-tag warn';
       } else if (inWheelWhip) {
-        tag.textContent = '🔥 最後200米・車輪鞭解鎖！狂按衝線！';
+        tag.textContent = '🔥 最後200米・加速完結再催策！';
         tag.className = 'status-tag boost';
+      } else if (p.paceLimited) {
+        tag.textContent = '⚡ 配速保護・保留末段體力';
+        tag.className = 'status-tag draft';
       } else if (p.isFatigued) {
         tag.textContent = '💦 馬匹力弱，建議暫停打鞭';
         tag.className = 'status-tag warn';
@@ -2327,7 +2334,7 @@
         tag.textContent = '🔥 衝刺加速中！';
         tag.className = 'status-tag boost';
       } else if (p.isDrafting) {
-        tag.textContent = '🛡️ 遮擋省力中 (-38%消耗)';
+        tag.textContent = '🛡️ 遮擋省力中 (-30%消耗)';
         tag.className = 'status-tag draft';
       } else if (eng.input.hold) {
         tag.textContent = '🧘 收韁留力中';
@@ -2783,6 +2790,8 @@
         wa: round2(r.wa),
         d: r.d ? 1 : 0,
         b: r.b ? 1 : 0,
+        ...(r.lc !== undefined ? {lc: r.lc ? 1 : 0} : {}),
+        ...(r.pc !== undefined ? {pc: r.pc ? 1 : 0} : {}),
         f: r.f ? 1 : 0
       }))
     }));

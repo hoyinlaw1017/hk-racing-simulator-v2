@@ -1,0 +1,3 @@
+# V2.2 Alpha candidate
+
+Solo assisted difficulty reduces AI requested effort by 0.020. Standard and multiplayer do not use this reduction. Both modes have guided pacing, non-stacking whips and steering assist with manual input priority. Collision core 1.70m x 0.32 lane units is a deliberate gameplay abstraction; 2.45m margin unit unchanged. Visual overlap can occur. Replay b records braking/constraint; lc rejected lateral move; pc effort limiting. Fixtures contain only game-generated race parameters and selected mount numbers, not original replay frames or inputs. Run `node tests/playability-regression.cjs`. Headless testing does not prove browser or multiplayer playability.

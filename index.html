@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#062b21" />
-  <title>香江駿馬 V2.1 Alpha｜香港賽馬模擬遊戲 (騎師模式 & 公眾下注)</title>
+  <title>香江駿馬 V2.2 Alpha｜香港賽馬模擬遊戲 (騎師模式 & 公眾下注)</title>
   <link rel="stylesheet" href="css/style.css?v=26" />
 </head>
 <body>
@@ -407,6 +407,12 @@
               </ul>
             </div>
 
+            <label for="jockey-difficulty" style="display:block;margin:10px 0 6px;font-weight:600">單人策騎難度</label>
+            <select id="jockey-difficulty" style="width:100%;padding:10px;margin-bottom:8px;background:#18232f;color:#fff;border:1px solid #637187;border-radius:6px">
+              <option value="assisted" selected>輔助・較寬容 AI（建議）</option>
+              <option value="standard">標準・完整 AI 強度</option>
+            </select>
+            <p style="font-size:12px;line-height:1.5;margin:0 0 12px;opacity:.85">兩種難度均提供體力預算及推騎望空輔助；手動移欄優先。聯機統一標準 AI。</p>
             <button id="btn-start-jockey-race" class="btn-gold btn-lg btn-block">
               🏇 策騎上陣！進閘開跑
             </button>
@@ -932,10 +938,10 @@
   <script src="js/audio.js?v=26"></script>
   <script src="js/commentary.js?v=26"></script>
   <script src="js/betting.js?v=26"></script>
-  <script src="js/engine.js?v=2.1.0-alpha"></script>
-  <script src="js/renderer.js?v=26"></script>
+  <script src="js/engine.js?v=2.2.0-alpha"></script>
+  <script src="js/renderer.js?v=2.2.0-alpha"></script>
   <script src="js/replay.js?v=26"></script>
-  <script src="js/multiplayer.js?v=26"></script>
-  <script src="js/app.js?v=2.1.0-alpha"></script>
+  <script src="js/multiplayer.js?v=2.2.0-alpha"></script>
+  <script src="js/app.js?v=2.2.0-alpha"></script>
 </body>
 </html>

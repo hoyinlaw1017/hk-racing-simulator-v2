@@ -1317,6 +1317,8 @@ const HKMultiplayer = (() => {
             runner.isBoxed = Boolean(flags & 2);
             runner.isFatigued = Boolean(flags & 4);
             runner.finished = Boolean(flags & 8);
+            runner.laneBlocked = Boolean(flags & 16);
+            runner.paceLimited = Boolean(flags & 32);
           }
 
           if (this.phase !== 'countdown') {

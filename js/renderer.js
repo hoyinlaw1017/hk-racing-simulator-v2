@@ -292,7 +292,7 @@ const HKRaceRenderer = (() => {
           ctx.font = `bold ${W < 520 ? 11.5 : 13}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.fillText(
-            W < 520 ? '🔥 最後200m 車輪鞭！狂按打鞭！' : '🔥 最後200米 車輪鞭解鎖！狂按 [Space] 必完美！',
+            W < 520 ? '🔥 最後200m！亮燈再催策！' : '🔥 最後200米 免睇節奏・亮燈再按 [Space]！',
             W * 0.5,
             34
           );
@@ -1630,7 +1630,7 @@ const HKRaceRenderer = (() => {
         ctx.font = `bold ${W < 520 ? 11.5 : 13}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.fillText(
-          W < 520 ? '🔥 最後200m 車輪鞭！狂按打鞭！' : '🔥 最後200米 車輪鞭解鎖！狂按 [Space] 必完美！',
+          W < 520 ? '🔥 最後200m！亮燈再催策！' : '🔥 最後200米 免睇節奏・亮燈再按 [Space]！',
           W * 0.5,
           by + 20
         );

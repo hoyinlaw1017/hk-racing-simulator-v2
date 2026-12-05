@@ -7,7 +7,8 @@ const HKRaceEngine = (() => {
   const TIME_SCALE = 2.45; // 模擬倍速 (讓 1200m 約 29 秒完成，節奏緊湊刺激)
   const HORSE_LENGTH_M = 2.45; // 1 個馬位約 2.45 米
   const HORSE_SPEED_LIMIT = 19.7; // m/s; provisional calibration, not a biological absolute
-  const LANE_CLEARANCE = 0.48; // renderer lane units; gate spacing is at least 0.50
+  const BODY_LENGTH_M = 1.70; // forgiving collision core; margins still use 2.45m
+  const LANE_CLEARANCE = 0.32; // renderer lane units; gate spacing is at least 0.50
   const LANE_WIDTH_M = 1.0; // approximate physical lane width, not a surveyed track
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -56,6 +57,7 @@ const HKRaceEngine = (() => {
           ? [{ id: this.localPlayerId, name: '你', horseNum: this.playerHorseNum, vehicle: defaultVehicle, overseasMode: defaultOverseasMode }]
           : []);
       this.humanPlayers = humanList;
+      this.casualJockey = this.mode === 'jockey' && !(options.humanPlayers && options.humanPlayers.length) && options.difficulty !== 'standard';
       this.controllers = {};
       humanList.forEach(hp => {
         this.controllers[hp.id] = {
@@ -196,6 +198,8 @@ const HKRaceEngine = (() => {
           wa: r.whipAnimTimer,
           d: r.isDrafting ? 1 : 0,
           b: r.isBoxed ? 1 : 0,
+          lc: r.laneBlocked ? 1 : 0,
+          pc: r.paceLimited ? 1 : 0,
           f: r.finished ? 1 : 0
         }))
       };
@@ -290,6 +294,9 @@ const HKRaceEngine = (() => {
           whipPower: 0,
           isDrafting: false,
           isBoxed: false,
+          laneBlocked: false,
+          paceLimited: false,
+          assistLaneTimer: 0,
           isFatigued: false,
           finished: false,
           finishTime: null,
@@ -347,7 +354,7 @@ const HKRaceEngine = (() => {
           Math.round(r.maxStamina * 10) / 10,
           Math.round(r.whipBoostTimer * 100) / 100,
           Math.round(r.whipAnimTimer * 100) / 100,
-          (r.isDrafting ? 1 : 0) | (r.isBoxed ? 2 : 0) | (r.isFatigued ? 4 : 0) | (r.finished ? 8 : 0)
+          (r.isDrafting ? 1 : 0) | (r.isBoxed ? 2 : 0) | (r.isFatigued ? 4 : 0) | (r.finished ? 8 : 0) | (r.laneBlocked ? 16 : 0) | (r.paceLimited ? 32 : 0)
         ])
       };
     }
@@ -459,13 +466,22 @@ const HKRaceEngine = (() => {
           });
         }
 
+        // Repeated taps during an active boost do not waste energy.
+        if (runner.whipBoostTimer > 0.08) return null;
+        const budgetReserve = runner.maxStamina * (0.12 + 0.62 * remaining / this.race.distance);
+        if ((!inWheelWhipZone && runner.stamina < budgetReserve) ||
+            (inWheelWhipZone && remaining > 25 && runner.stamina < runner.maxStamina * 0.055)) {
+          ctrl.whipCooldown = 0.28;
+          if (isLocal) this.whipCooldown = ctrl.whipCooldown;
+          return emitFeedback('whip', { type: 'tired', text: '留力保護：稍後再催策，保留末段體力！' });
+        }
         if (inWheelWhipZone) {
           if (runner.stamina < 4) {
             return emitFeedback('whip', { type: 'tired', text: '馬匹體力耗盡，無法再催策！' });
           }
           ctrl.stats.totalWhips++;
           ctrl.stats.perfectWhips++;
-          ctrl.whipCooldown = 0.48; // 保留車輪鞭玩法，限制可重複爆發
+          ctrl.whipCooldown = 0.95; // one tap per effective boost
           if (isLocal) {
             this.whipCooldown = ctrl.whipCooldown;
           }
@@ -477,7 +493,7 @@ const HKRaceEngine = (() => {
             : stId === 'midfield' ? 1.060
             : stId === 'stalker' ? 1.055
             : 1.05;
-          runner.stamina = Math.max(0, runner.stamina - 3.0 * whipEff);
+          runner.stamina = Math.max(0, runner.stamina - 1.8 * whipEff);
           if (isLocal) HKSound.playWhip(true);
           this._spawnBoostParticles(runner, true);
           return emitFeedback('whip', { type: 'perfect', text: '🔥 車輪鞭完美爆發！全力衝線！' });
@@ -505,21 +521,21 @@ const HKRaceEngine = (() => {
           ctrl.stats.perfectWhips++;
           runner.whipBoostTimer = 1.35;
           runner.whipPower = 1.065;
-          runner.stamina = Math.max(0, runner.stamina - 3.4 * whipEff);
+          runner.stamina = Math.max(0, runner.stamina - 2.2 * whipEff);
           if (isLocal) HKSound.playWhip(true);
           this._spawnBoostParticles(runner, true);
           return emitFeedback('whip', { type: 'perfect', text: '🔥 完美鞭策！步幅大開！' });
         } else if (distFromCenter <= 0.25) {
           runner.whipBoostTimer = 0.92;
           runner.whipPower = 1.04;
-          runner.stamina = Math.max(0, runner.stamina - 5.4 * whipEff);
+          runner.stamina = Math.max(0, runner.stamina - 2.9 * whipEff);
           if (isLocal) HKSound.playWhip(false);
           this._spawnBoostParticles(runner, false);
           return emitFeedback('whip', { type: 'good', text: '⚡ 有效催策！' });
         } else {
           runner.whipBoostTimer = 0.55;
           runner.whipPower = 1.025;
-          runner.stamina = Math.max(0, runner.stamina - 8.5 * whipEff);
+          runner.stamina = Math.max(0, runner.stamina - 3.6 * whipEff);
           if (isLocal) HKSound.playWhip(false);
           return emitFeedback('whip', { type: 'miss', text: '💦 節奏失準！體力消耗大增' });
         }
@@ -668,14 +684,29 @@ const HKRaceEngine = (() => {
 
         // 玩家操控 (支援單人或聯機多位人類騎師) vs AI 操控
         let effort = 0.90;
+        r.laneBlocked = false;
+        r.paceLimited = false;
         const humanCtrl = r.humanPlayerId ? this.controllers[r.humanPlayerId] : null;
         if (humanCtrl) {
           const inp = humanCtrl.input;
           const isVehicle = r.vehicle === 'moto' || r.vehicle === 'f1';
           const laneSpeed = r.vehicle === 'f1' ? 3.60 : r.vehicle === 'moto' ? 3.25 : 2.65;
-          if (inp.up) r.lane = Math.max(0.15, r.lane - laneSpeed * clampedDt);
-          if (inp.down) r.lane = Math.min(NUM_LANES - 0.85, r.lane + laneSpeed * clampedDt);
-          r.targetLane = r.lane;
+          if (inp.up || inp.down) {
+            if (inp.up !== inp.down) r.lane = clamp(r.lane + (inp.down ? 1 : -1) * laneSpeed * clampedDt, 0.15, NUM_LANES - 0.85);
+            r.targetLane = r.lane;
+            r.assistLaneTimer = 0;
+          } else if (!isVehicle && inp.urge && !inp.hold) {
+            r.assistLaneTimer -= clampedDt;
+            if (r.assistLaneTimer <= 0) {
+              r.targetLane = traffic.aheadGap < 9 && traffic.aheadSpeed < r.speed + 0.45
+                ? this._findOpenLane(r, before) : r.lane;
+              r.assistLaneTimer = 0.32;
+            }
+            r.lane += clamp(r.targetLane - r.lane, -laneSpeed * clampedDt, laneSpeed * clampedDt);
+          } else {
+            r.targetLane = r.lane;
+            r.assistLaneTimer = 0;
+          }
 
           // 玩家三段步速：搞怪載具支援慢駛(0.68)／巡航(0.92)／全油門(1.08)；正式賽馬依跑法解放直路後勁！
           const curStamPct = r.stamina / r.maxStamina;
@@ -683,31 +714,25 @@ const HKRaceEngine = (() => {
             if (inp.hold) effort = 0.68;
             else if (inp.urge) effort = 1.08;
             else effort = 0.92;
-          } else if (inp.hold) {
-            effort = 0.892;
-          } else if (inp.urge) {
-            if (inStraightKickZone && curStamPct > 0.22) {
-              const stId = r.horse.style.id;
-              effort = stId === 'closer' ? 1.058 : stId === 'midfield' ? 1.044 : stId === 'stalker' ? 1.032 : 1.022;
-            } else {
-              effort = 1.015;
-            }
           } else {
-            effort = 0.96;
+            const short = clamp((1600 - dist) / 600, 0, 1);
+            const late = clamp((progress - 0.55) / 0.35, 0, 1);
+            const timeLeft = Math.max(1, remaining / Math.max(12, r.maxSpeed * 0.96));
+            const budget = Math.max(0, r.stamina - r.maxStamina * 0.11) / timeLeft / r.stamEff;
+            const sustainable = 0.84 + 0.24 * Math.sqrt(Math.max(0, (budget - 0.20) / 1.02));
+            const reserveTarget = 0.13 + 0.72 * (1 - progress);
+            const surplus = curStamPct - reserveTarget;
+            const style = r.horse.style.id;
+            const bias = style === 'front' ? 0.010 : style === 'stalker' ? 0.004 : style === 'midfield' ? -0.004 : -0.010;
+            const cruise = 0.939 + short * 0.042 + 0.038 * late + bias * (1 - 2 * late) + clamp(surplus * 0.20, -0.07, 0.04);
+            const desired = cruise + (inp.hold ? -0.045 : inp.urge ? 0.040 + 0.033 * late : 0);
+            effort = Math.min(desired, sustainable + 0.02 + 0.045 * late);
+            r.paceLimited = inp.urge && effort < desired - 0.008;
           }
 
-          if (r.isDrafting) humanCtrl.stats.draftSeconds += clampedDt;
-          if (r.isBoxed) humanCtrl.stats.boxedSeconds += clampedDt;
-          if (r.lane < 1.65) humanCtrl.stats.innerRailSeconds += clampedDt;
 
-          if (r.isPlayer && r.isBoxed && this.milestones.boxedWarnTimer <= 0 && remaining < 600) {
-            this.milestones.boxedWarnTimer = 5.5;
-            if (this.humanPlayers.length <= 1) {
-              this._emitCommentary(HKData.COMMENTARY.playerBoxed(), { priority: 2, excitement: 0.65 });
-            }
-          }
         } else {
-          effort = this._updateAI(r, remaining, progress, inBend, clampedDt, traffic, packInfo);
+          effort = this._updateAI(r, remaining, progress, inBend, clampedDt, traffic, packInfo, before);
         }
 
         // Reject a lateral move into occupied space; both proposed and prior
@@ -718,13 +743,15 @@ const HKRaceEngine = (() => {
             const old = before.get(other);
             if (other === r || old.finished || other.vehicle !== 'horse') continue;
             const otherLane = resolved.has(other) ? other.lane : old.lane;
-            if (Math.abs(old.x - prior.x) < HORSE_LENGTH_M + 0.8 &&
+            if (Math.abs(old.x - prior.x) < BODY_LENGTH_M + 0.30 &&
                 Math.abs(otherLane - r.lane) < LANE_CLEARANCE &&
                 Math.abs(otherLane - r.lane) < Math.abs(otherLane - prior.lane)) {
               r.lane = prior.lane;
+              r.laneBlocked = true;
               break;
             }
           }
+          if (r.laneBlocked && humanCtrl && (humanCtrl.input.up || humanCtrl.input.down)) effort = Math.min(effort, 0.87);
           traffic = this._checkTraffic(r, before);
           r.isDrafting = traffic.drafting;
           r.isBoxed = traffic.boxed;
@@ -751,7 +778,8 @@ const HKRaceEngine = (() => {
           const highEffort = Math.max(0, (effectiveEffort - 0.84) / 0.24);
           drainRate = (0.20 + 1.02 * highEffort * highEffort +
             0.25 * Math.max(0, boostMult - 1) / 0.065) * r.stamEff;
-          if (r.isDrafting) drainRate *= 0.78;
+          if (r.isDrafting) drainRate *= 0.70;
+          if (traffic.boxed && traffic.blockerSpeed < r.speed + 0.2) drainRate *= 0.84;
           // No net recovery at gallop: a hold conserves energy rather than generating it.
         } else {
           drainRate = effectiveEffort > 0.895 ? 1.2 * r.stamEff : -0.6;
@@ -765,16 +793,17 @@ const HKRaceEngine = (() => {
         // Whip and reserve assist access to a bounded peak, rather than multiplying
         // several full speed bonuses. Keep entertainment vehicles exempt.
         const reserve = inStraightKickZone ? clamp((stamPct - 0.15) / 0.65, 0, 1) : 0;
-        const reserveKick = isHorse ? 0.035 * reserve * clamp((r.horse.stats.accel - 60) / 38, 0, 1) : 0;
+        const finishStyle = r.horse.style.id;
+        const kickFactor = finishStyle === 'closer' ? 0.080 : finishStyle === 'midfield' ? 0.070 : finishStyle === 'stalker' ? 0.052 : 0.045;
+        const reserveKick = isHorse ? kickFactor * reserve * clamp((r.horse.stats.accel - 60) / 38, 0, 1) : 0;
         const peak = isHorse ? Math.min(HORSE_SPEED_LIMIT, r.maxSpeed * 1.13) : Infinity;
         // Effort and whip affect the attainable speed for humans and AI equally.
         const drive = isHorse ? 1 + 0.65 * (effectiveEffort - 1) + reserveKick * 0.65 + Math.max(0, boostMult - 1) * 0.65 : effectiveEffort + Math.max(0, boostMult - 1);
         let targetSpeed = Math.min(peak, r.maxSpeed * drive * fatigueMult);
 
         // 若正前方受阻 (塞車)，速度被前馬限制
-        if (traffic.boxed && traffic.blockerSpeed < targetSpeed) {
-          targetSpeed = Math.min(targetSpeed, Math.max(0, traffic.blockerSpeed * 0.985));
-        }
+        r.isBoxed = traffic.boxed && traffic.blockerSpeed < targetSpeed - 0.10;
+        if (traffic.boxed && traffic.blockerSpeed < targetSpeed) targetSpeed = Math.min(targetSpeed, Math.max(0, traffic.blockerSpeed));
 
         // Acceleration is expressed per simulated second. Physical speed and
         // centreline progress differ on a bend (and during a lateral move).
@@ -790,11 +819,23 @@ const HKRaceEngine = (() => {
           for (const other of resolved) {
             if (other.finished || other.vehicle !== 'horse' || Math.abs(other.lane - r.lane) >= LANE_CLEARANCE) continue;
             if (before.get(other).x < prevX) continue;
-            const clearance = Math.max(prevX, other.x - HORSE_LENGTH_M);
+            const clearance = Math.max(prevX, other.x - BODY_LENGTH_M);
             if (nextX > clearance) {
               nextX = clearance;
               r.speed = Math.min(r.speed, (nextX - prevX) / simDt / Math.max(0.1, curveRatio));
               r.isBoxed = true;
+            }
+          }
+        }
+        if (humanCtrl) {
+          if (r.isDrafting) humanCtrl.stats.draftSeconds += clampedDt;
+          if (r.isBoxed) humanCtrl.stats.boxedSeconds += clampedDt;
+          if (r.lane < 1.65) humanCtrl.stats.innerRailSeconds += clampedDt;
+
+          if (r.isPlayer && r.isBoxed && this.milestones.boxedWarnTimer <= 0 && remaining < 600) {
+            this.milestones.boxedWarnTimer = 5.5;
+            if (this.humanPlayers.length <= 1) {
+              this._emitCommentary(HKData.COMMENTARY.playerBoxed(), { priority: 2, excitement: 0.65 });
             }
           }
         }
@@ -925,6 +966,7 @@ const HKRaceEngine = (() => {
       let drafting = false;
       let boxed = false;
       let blockerSpeed = 999;
+      let aheadGap = 999, aheadSpeed = 999;
 
       for (const other of this.runners) {
         if (other === runner || (snapshot ? snapshot.get(other).finished : other.finished)) continue;
@@ -933,20 +975,42 @@ const HKRaceEngine = (() => {
         const dx = (old ? old.x : other.x) - (own ? own.x : runner.x);
         const dl = Math.abs((old ? old.lane : other.lane) - runner.lane);
 
-        // 前方 2.2m ~ 10.5m 內且同線附近 = 遮擋省力
-        if (dx > 2.2 && dx < 10.5 && dl < 0.65) {
-          drafting = true;
+        if (dx > 0 && dl < LANE_CLEARANCE + 0.08 && dx < aheadGap) {
+          aheadGap = dx;
+          aheadSpeed = old ? old.speed : other.speed;
         }
-        // 正前方 0.5m ~ 3.1m 內且跑道重疊 = 塞車受阻
-        if (dx > 0.5 && dx < 3.1 && dl < 0.48) {
+        if (dx > BODY_LENGTH_M && dx < 10.5 && dl < 0.65) drafting = true;
+        if (dx >= 0 && dx < BODY_LENGTH_M + 0.55 && dl < LANE_CLEARANCE) {
           boxed = true;
-          if (other.speed < blockerSpeed) blockerSpeed = other.speed;
+          blockerSpeed = Math.min(blockerSpeed, old ? old.speed : other.speed);
         }
       }
-      return { drafting, boxed, blockerSpeed };
+      return { drafting, boxed, blockerSpeed, aheadGap, aheadSpeed };
     }
 
-    _updateAI(r, remaining, progress, inBend, dt, traffic, packInfo) {
+    // Find a reachable line with a clear swept path and projected space ahead.
+    _findOpenLane(r, snapshot) {
+      const own = snapshot.get(r);
+      let best = r.lane, bestScore = -Infinity;
+      for (const off of [0, -0.42, 0.42, -0.84, 0.84, -1.26, 1.26, -1.68, 1.68]) {
+        const lane = clamp(r.lane + off, 0.15, NUM_LANES - 0.85);
+        let score = -Math.abs(lane-r.lane) * 1.4, blocked = false;
+        for (const other of this.runners) {
+          const o = snapshot.get(other);
+          if (other === r || o.finished || other.vehicle !== 'horse') continue;
+          const dx = o.x-own.x, lo=Math.min(lane,r.lane), hi=Math.max(lane,r.lane);
+          const pathDistance = Math.max(lo-o.lane,o.lane-hi,0);
+          if (off !== 0 && Math.abs(dx) < BODY_LENGTH_M+0.35 && pathDistance < LANE_CLEARANCE &&
+              pathDistance < Math.abs(o.lane-r.lane)-0.001) {blocked=true;break;}
+          if (Math.abs(o.lane-lane) < LANE_CLEARANCE+0.08 && dx >= 0 && dx < 13) {
+            score -= Math.max(0, 10-(dx+(o.speed-own.speed)*0.9))*1.5;
+          }
+        }
+        if (!blocked && score > bestScore) {bestScore=score;best=lane;}
+      }
+      return best;
+    }
+    _updateAI(r, remaining, progress, inBend, dt, traffic, packInfo, before) {
       const style = r.horse.style;
       const stId = style.id;
       const dist = this.race.distance;
@@ -957,7 +1021,7 @@ const HKRaceEngine = (() => {
       const short = clamp((1600 - dist) / 600, 0, 1);
       const reserveTarget = 0.16 + 0.73 * (1 - progress);
       const surplus = stamPct - reserveTarget;
-      const styleBias = stId === 'front' ? 0.028 : stId === 'stalker' ? 0.012 : stId === 'midfield' ? -0.010 : -0.026;
+      const styleBias = stId === 'front' ? 0.016 : stId === 'stalker' ? 0.007 : stId === 'midfield' ? -0.005 : -0.014;
       const late = clamp((progress - 0.48) / 0.38, 0, 1);
       const baseEffort = 0.935 + 0.050 * short;
       const gap = Math.max(0, (packInfo?.leadX ?? r.x) - r.x);
@@ -968,6 +1032,7 @@ const HKRaceEngine = (() => {
       const budget = Math.max(0, r.stamina - r.maxStamina * 0.14) / timeLeft / r.stamEff;
       const sustainable = 0.84 + 0.24 * Math.sqrt(Math.max(0, (budget - 0.20) / 1.02));
       if (dist > 1200) targetEffort = Math.min(targetEffort, sustainable + 0.035 * late);
+      if (this.casualJockey) targetEffort -= 0.020; // explicit solo assisted difficulty
       r.aiWhipTimer -= dt;
       const canWhip = surplus > 0.055 + (1 - short) * 0.045 || (remaining < 200 && stamPct > 0.22);
       if (progress > 0.23 && canWhip && !traffic.boxed && r.aiWhipTimer <= 0 && r.whipBoostTimer <= 0 && stamPct > 0.16 && (remaining <= 200 || r.aiWhipsUsed < 12)) {
@@ -975,34 +1040,17 @@ const HKRaceEngine = (() => {
         r.whipAnimTimer = 0.35;
         r.whipBoostTimer = 1.10;
         r.whipPower = clamp(1.035 + (r.horse.jockey.whipSkill - 80) * 0.0015, 1.02, 1.065);
-        r.stamina = Math.max(0, r.stamina - 3.4 * r.stamEff);
+        r.stamina = Math.max(0, r.stamina - 2.6 * r.stamEff);
         if (remaining > 200) r.aiWhipsUsed++;
       }
 
-      // 2. 聰明選線 (慳位 vs 望空)
       r.aiLaneTimer -= dt;
-      if (r.aiLaneTimer <= 0 || traffic.boxed) {
-        r.aiLaneTimer = this._rand(0.7, 1.5);
-        if (traffic.boxed) {
-          // 塞車時嘗試向外或向內找空位
-          const canGoOut = r.lane < NUM_LANES - 1.3;
-          const canGoIn = r.lane > 1.0;
-          if (remaining < straightLen + 100 && canGoOut) {
-            r.targetLane = Math.min(NUM_LANES - 0.9, r.lane + this._rand(1.1, 1.8));
-          } else if (canGoIn && this._rng() < 0.45) {
-            r.targetLane = Math.max(0.3, r.lane - this._rand(1.0, 1.4));
-          } else if (canGoOut) {
-            r.targetLane = Math.min(NUM_LANES - 0.9, r.lane + this._rand(1.0, 1.6));
-          }
+      if (r.aiLaneTimer <= 0) {
+        r.aiLaneTimer = this._rand(0.45, 0.95);
+        if (traffic.boxed || (remaining < Math.max(430, dist * 0.30) && traffic.aheadGap < 8 && traffic.aheadSpeed < r.speed + 0.3)) {
+          r.targetLane = this._findOpenLane(r, before);
         } else if (inBend && remaining > straightLen) {
-          // 直路前盡量向內欄慳位
-          const desiredInner = style.id === 'front' ? this._rand(0.25, 1.1) : this._rand(0.4, 2.8);
-          r.targetLane = desiredInner;
-        } else if (remaining <= straightLen && !(this.race.venue.id === 'st_turf' && dist === 1000) && (style.id === 'closer' || style.id === 'midfield')) {
-          // 後上馬入直路傾向移出中檔/外疊望空
-          if (r.lane < 1.8) {
-            r.targetLane = this._rand(2.5, 4.8);
-          }
+          r.targetLane = Math.max(0.25, r.lane - 0.65);
         }
       }
 
@@ -1262,7 +1310,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '2.1.0-alpha',
+          physicsRevision: '2.2.0-alpha',
           marginBasis: 'distance-at-winner-crossing'
         }
       });
