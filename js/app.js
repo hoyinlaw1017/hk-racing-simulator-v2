@@ -254,7 +254,9 @@
   }
 
   // ==================== 初始化 ====================
-  function init() {
+  async function init() {
+    const config = await HKData.loadPublicConfig();
+    document.documentElement.dataset.configRevision=config.revision;
     populateMeetingSelects();
     state.renderer = new HKRaceRenderer.RaceRenderer($('race-canvas'));
     state.renderer.setViewMode(state.jockeyViewMode);

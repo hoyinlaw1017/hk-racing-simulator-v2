@@ -894,6 +894,8 @@ const HKData = (() => {
   // 生成完整本日 HKJC 賽馬日（共 8 場，支援固定經典賽日及沙田/跑馬地完全隨機賽日）
   function generateRaceMeeting(templateId = 'hkir', meetingNumber = 1) {
     const tpl = MEETING_TEMPLATES.find(t => t.id === templateId) || MEETING_TEMPLATES[0];
+    const fixed = fixedMeetings.find(m => m.templateId === tpl.id);
+    if (fixed) return {..._clone(fixed), meetingNumber, configRevision:publicInfo.revision};
     // 當天草地與泥地各有統一場地掛牌 (貼近真實馬會同日掛牌習慣)
     const sharedGoings = {
       turf: pick(GOINGS.turf),
@@ -910,6 +912,7 @@ const HKData = (() => {
       isNight: tpl.isNight,
       desc: tpl.desc,
       sharedGoings,
+      configRevision: publicInfo.revision,
       races
     };
   }
@@ -995,7 +998,11 @@ const HKData = (() => {
   }
 
   // ==================== 管理員後台設定持久化 (賽事日範本 / 本地馬匹 / 外隊馬匹庫) ====================
-  const ADMIN_CONFIG_KEY = 'hk_racing_admin_config_v1';
+  const ADMIN_CONFIG_KEY = 'hk_racing_admin_draft_v2';
+  const PUBLIC_CACHE_KEY = 'hk_racing_public_config_cache_v2';
+  const MAX_CONFIG_BYTES = 384000;
+  let publicInfo = {revision:'builtin',source:'builtin'};
+  let fixedMeetings = [];
 
   function _clone(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -1077,66 +1084,123 @@ const HKData = (() => {
     return true;
   }
 
-  function loadAdminConfig() {
-    try {
-      const raw = localStorage.getItem(ADMIN_CONFIG_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function saveAdminConfig(cfg) {
-    try {
-      const existing = loadAdminConfig() || {};
-      const merged = { ...existing, ...cfg, updatedAt: Date.now() };
-      localStorage.setItem(ADMIN_CONFIG_KEY, JSON.stringify(merged));
-      applyAdminConfig(merged);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function resetAdminConfig(section = 'all') {
-    try {
-      if (section === 'all') {
-        localStorage.removeItem(ADMIN_CONFIG_KEY);
-        MEETING_TEMPLATES.splice(0, MEETING_TEMPLATES.length, ..._clone(DEFAULT_MEETING_TEMPLATES));
-        HORSE_NAMES.splice(0, HORSE_NAMES.length, ...DEFAULT_HORSE_NAMES);
-        OVERSEAS_RAIDER_POOL.splice(0, OVERSEAS_RAIDER_POOL.length, ...DEFAULT_OVERSEAS_RAIDER_POOL.map(hydrateOverseasEntry));
-      } else {
-        const existing = loadAdminConfig() || {};
-        if (section === 'meetings') {
-          delete existing.meetingTemplates;
-          MEETING_TEMPLATES.splice(0, MEETING_TEMPLATES.length, ..._clone(DEFAULT_MEETING_TEMPLATES));
-        } else if (section === 'localHorses') {
-          delete existing.horseNames;
-          HORSE_NAMES.splice(0, HORSE_NAMES.length, ...DEFAULT_HORSE_NAMES);
-        } else if (section === 'overseas') {
-          delete existing.overseasRaiders;
-          OVERSEAS_RAIDER_POOL.splice(0, OVERSEAS_RAIDER_POOL.length, ...DEFAULT_OVERSEAS_RAIDER_POOL.map(hydrateOverseasEntry));
-        }
-        localStorage.setItem(ADMIN_CONFIG_KEY, JSON.stringify(existing));
-      }
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
   function getDefaultAdminConfig() {
-    return {
-      meetingTemplates: _clone(DEFAULT_MEETING_TEMPLATES),
-      horseNames: [...DEFAULT_HORSE_NAMES],
-      overseasRaiders: _clone(DEFAULT_OVERSEAS_RAIDER_POOL)
-    };
+    return {meetingTemplates:_clone(DEFAULT_MEETING_TEMPLATES),horseNames:[...DEFAULT_HORSE_NAMES],overseasRaiders:_clone(DEFAULT_OVERSEAS_RAIDER_POOL)};
   }
-
-  // 啟動時自動套用後台管理設定 (若存在)
-  const _bootAdminCfg = loadAdminConfig();
-  if (_bootAdminCfg) applyAdminConfig(_bootAdminCfg);
+  function currentConfig(){
+    return {meetingTemplates:_clone(MEETING_TEMPLATES),horseNames:[...HORSE_NAMES],
+      overseasRaiders:OVERSEAS_RAIDER_POOL.map(r=>({name:r.name,cc:r.country?.code||'JPN',trainer:r.trainer,
+        jockeyName:r.jockey?.name,jockeyEng:r.jockey?.eng,jockeySkill:r.jockey?.skill,jockeyWinRate:r.jockey?.winRate,dist:[...r.dist]}))};
+  }
+  const str=(v,n=200)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
+  const num=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b;
+  const unique=a=>new Set(a).size===a.length;
+  function check(ok,msg){if(!ok)throw Error(msg);}
+  function validateConfig(c){
+    check(c&&typeof c==='object'&&!Array.isArray(c),'設定格式錯誤');
+    const t=c.meetingTemplates??DEFAULT_MEETING_TEMPLATES,n=c.horseNames??DEFAULT_HORSE_NAMES,o=c.overseasRaiders??DEFAULT_OVERSEAS_RAIDER_POOL;
+    check(Array.isArray(t)&&t.length>=1&&t.length<=50&&unique(t.map(x=>x?.id)),'賽日範本數量或ID錯誤');
+    for(const x of t){
+      check(x&&str(x.id,64)&&/^[a-zA-Z0-9_-]+$/.test(x.id)&&str(x.name),'賽日ID或名稱錯誤');
+      if(x.isRandom){check(['shatin','happyvalley'].includes(x.randomType),'隨機賽日類型錯誤');continue;}
+      check(Array.isArray(x.races)&&x.races.length>=1&&x.races.length<=12,'場數錯誤');
+      for(const r of x.races){
+        const v=VENUES.find(v=>v.id===r.venueId);
+        check(v&&v.distances.includes(r.distance)&&str(r.name)&&str(r.cls)&&str(r.tag,12)&&num(r.minRating,0,150)&&num(r.maxRating,r.minRating,150)&&num(r.prize,0,1000000000),'賽程資料錯誤');
+      }
+    }
+    check(Array.isArray(n)&&n.length>=12&&n.length<=1000&&n.every(x=>str(x,80))&&unique(n.map(x=>x.trim())),'至少12個不同本地馬名');
+    check(Array.isArray(o)&&o.length>=1&&o.length<=1000&&o.every(x=>x&&str(x.name,80)&&Array.isArray(x.dist)&&x.dist.length>0&&x.dist.every(d=>['sprint','mile','middle','stay'].includes(d))),'外隊資料錯誤');
+    return t;
+  }
+  function cleanFixedMeeting(m,templates){
+    const t=templates.find(t=>t.id===m?.templateId);
+    check(t&&Array.isArray(m.races)&&m.races.length>=1&&m.races.length<=12,'無效固定賽日');
+    const races=m.races.map((r,i)=>{
+      const v=VENUES.find(v=>v.id===r.venue?.id),g=v&&(GOINGS[v.surface]||[]).find(g=>g.id===r.going?.id);
+      check(v&&g&&v.distances.includes(r.distance)&&str(r.name)&&str(r.raceClass)&&str(r.classTag,12)&&num(r.prize,0,1000000000),'固定賽事場地、途程或獎金錯誤');
+      check(Array.isArray(r.horses)&&r.horses.length>=2&&r.horses.length<=14&&unique(r.horses.map(h=>h.number))&&unique(r.horses.map(h=>h.draw)),'馬號或檔位重複');
+      const keys=['number','name','rating','weight','draw','jockey','trainer','style','coat','silk','paddock','trackwork','recentForm','stats','surfaceFit','goingFit','powerScore','isOverseas','overseasCountry','overseasAdapt','overseasFit','overseasStamMult','overseasAdaptLabel','overseasBuyoutCost','winOdds','placeOdds','winProb','isFavourite','oddsTrend'];
+      const horses=r.horses.map(h=>{
+        check(Number.isInteger(h.number)&&num(h.number,1,14)&&Number.isInteger(h.draw)&&num(h.draw,1,14)&&str(h.name,80)&&num(h.rating,0,150)&&num(h.weight,90,160)&&num(h.winOdds,1.1,99)&&num(h.placeOdds,1,28),'馬匹名稱、評分、負磅、檔位或賠率錯誤');
+        check(h.stats&&['speed','stamina','accel','gate'].every(k=>num(h.stats[k],40,99))&&h.jockey&&str(h.jockey.name,80)&&['skill','gateSkill','whipSkill'].every(k=>num(h.jockey[k],40,100))&&h.coat&&h.silk&&h.paddock&&num(h.paddock.stamMult,.5,1.5)&&num(h.paddock.speedMult,.5,1.5),'馬匹詳細資料不完整');
+        check(['surfaceFit','goingFit','overseasFit','overseasStamMult'].every(k=>num(h[k],.5,1.5)),'適應倍率不合法');
+        const style=RUNNING_STYLES.find(s=>s.id===h.style?.id);check(style,'跑法錯誤');
+        const copy={};for(const k of keys)if(h[k]!==undefined)copy[k]=_clone(h[k]);
+        copy.style=_clone(style);copy.oddsTrend=0;return copy;
+      });
+      const min=Math.min(...horses.map(h=>h.winOdds));horses.forEach(h=>h.isFavourite=h.winOdds===min);
+      return {raceNumber:i+1,name:r.name,raceClass:r.raceClass,classTag:r.classTag,prize:r.prize,venue:_clone(v),going:_clone(g),distance:r.distance,horses,
+        tipsterPicks:[...horses].sort((a,b)=>a.winOdds-b.winOdds).slice(0,4).map(h=>h.number),postTime:str(r.postTime,12)?r.postTime:formatPostTime(i+1,v.isNight),status:'open',results:null};
+    });
+    const sharedGoings={};for(const r of races)sharedGoings[r.venue.surface]=r.going;
+    return {templateId:t.id,name:t.name,venueLabel:t.venueLabel,isNight:t.isNight,desc:t.desc,sharedGoings,races};
+  }
+  function validatePublicConfig(doc){
+    check(doc&&doc.schemaVersion===1&&str(doc.revision,80),'全網設定版本錯誤');
+    const templates=validateConfig(doc.config);
+    check(Array.isArray(doc.fixedMeetings)&&doc.fixedMeetings.length<=10&&unique(doc.fixedMeetings.map(m=>m?.templateId)),'固定賽日格式錯誤');
+    const clean={schemaVersion:1,revision:doc.revision,config:_clone(doc.config),fixedMeetings:doc.fixedMeetings.map(m=>cleanFixedMeeting(m,templates))};
+    check(JSON.stringify(clean).length<=MAX_CONFIG_BYTES,'設定過大');
+    return clean;
+  }
+  function applyPublished(doc,source){
+    const c=validatePublicConfig(doc);
+    applyAdminConfig(getDefaultAdminConfig());applyAdminConfig(c.config);
+    fixedMeetings=c.fixedMeetings;publicInfo={revision:c.revision,source};
+  }
+  async function loadPublicConfig(){
+    let timer;
+    try{
+      const controller=new AbortController();timer=setTimeout(()=>controller.abort(),5000);
+      const response=await fetch('config/public.json',{cache:'no-store',signal:controller.signal});
+      check(response.ok,'讀取失敗');
+      const raw=await response.text();check(raw.length<=MAX_CONFIG_BYTES,'資料過大');
+      const doc=validatePublicConfig(JSON.parse(raw));applyPublished(doc,'network');
+      try{localStorage.setItem(PUBLIC_CACHE_KEY,JSON.stringify(doc));}catch(_){}
+    }catch(_){
+      try{const cached=JSON.parse(localStorage.getItem(PUBLIC_CACHE_KEY)||'null');if(cached)applyPublished(cached,'cache');}catch(_){}
+    }finally{clearTimeout(timer);}
+    return {...publicInfo};
+  }
+  function loadAdminConfig(){try{return JSON.parse(localStorage.getItem(ADMIN_CONFIG_KEY)||'null');}catch(_){return null;}}
+  function makeDraft(revision=publicInfo.revision){return validatePublicConfig({schemaVersion:1,revision,config:currentConfig(),fixedMeetings:_clone(fixedMeetings)});}
+  function storeDraft(){
+    try{localStorage.setItem(ADMIN_CONFIG_KEY,JSON.stringify({baseRevision:publicInfo.revision,doc:makeDraft()}));return true;}catch(_){return false;}
+  }
+  function restoreAdminDraft(){
+    const d=loadAdminConfig();if(!d||d.baseRevision!==publicInfo.revision)return false;
+    try{const c=validatePublicConfig(d.doc);applyAdminConfig(getDefaultAdminConfig());applyAdminConfig(c.config);fixedMeetings=c.fixedMeetings;return true;}catch(_){return false;}
+  }
+  function saveAdminConfig(cfg){
+    try{
+      const merged={...currentConfig(),...cfg},t=validateConfig(merged);
+      const fixed=fixedMeetings.filter(m=>t.some(x=>x.id===m.templateId));
+      validatePublicConfig({schemaVersion:1,revision:publicInfo.revision,config:merged,fixedMeetings:fixed});
+      applyAdminConfig(merged);fixedMeetings=fixed;return storeDraft();
+    }catch(_){return false;}
+  }
+  function resetAdminConfig(section='all'){
+    const d=getDefaultAdminConfig(),c=currentConfig();
+    if(section==='all'){fixedMeetings=[];return saveAdminConfig(d);}
+    if(section==='meetings'){c.meetingTemplates=d.meetingTemplates;fixedMeetings=[];}
+    else if(section==='localHorses')c.horseNames=d.horseNames;
+    else if(section==='overseas')c.overseasRaiders=d.overseasRaiders;
+    return saveAdminConfig(c);
+  }
+  function stageFixedMeeting(m){
+    const c=cleanFixedMeeting(m,MEETING_TEMPLATES);
+    const next=[...fixedMeetings.filter(x=>x.templateId!==c.templateId),c];
+    validatePublicConfig({schemaVersion:1,revision:publicInfo.revision,config:currentConfig(),fixedMeetings:next});
+    fixedMeetings=next;check(storeDraft(),'草稿儲存失敗');return c.templateId;
+  }
+  function removeFixedMeeting(id){fixedMeetings=fixedMeetings.filter(m=>m.templateId!==id);return storeDraft();}
+  function getPublicationJSON(){
+    check(publicInfo.source==='network','請先連線重新載入官方設定');
+    const raw=JSON.stringify(makeDraft(new Date().toISOString()),null,2)+'\n';
+    check(new TextEncoder().encode(raw).length<=MAX_CONFIG_BYTES,'發布檔過大，請減少固定賽日');
+    return raw;
+  }
 
   return {
     VENUES,
@@ -1162,6 +1226,8 @@ const HKData = (() => {
     saveAdminConfig,
     resetAdminConfig,
     applyAdminConfig,
+    loadPublicConfig, restoreAdminDraft, stageFixedMeeting, removeFixedMeeting, getPublicationJSON,
+    getPublicConfigInfo:()=>({...publicInfo,fixedIds:fixedMeetings.map(m=>m.templateId)}), validatePublicConfig,
     tickOdds,
     renderSilkSVG,
     formatOddsStr,

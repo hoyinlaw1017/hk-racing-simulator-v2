@@ -148,6 +148,7 @@
     renderOverseasTable();
     renderLocalHorsesGrid();
     loadLiveSessionEditor();
+    refreshPublicationStatus();
 
     if (!initialized) {
       initialized = true;
@@ -157,9 +158,28 @@
       bindLocalHorsesEvents();
       bindLiveSessionEvents();
       bindRecordEvents();
+      bindPublicationEvents();
     }
   }
 
+  function refreshPublicationStatus(){
+    const info=HKData.getPublicConfigInfo();
+    $('public-config-status').textContent='官方版本：'+info.revision+'｜來源：'+info.source+'｜草稿固定賽日：'+(info.fixedIds.join('、')||'無');
+    const sel=$('public-fixed-remove');sel.replaceChildren();
+    for(const id of info.fixedIds){const opt=document.createElement('option');opt.value=id;opt.textContent=id;sel.appendChild(opt);}
+    $('btn-public-remove').disabled=!info.fixedIds.length;
+    $('public-json').value='';
+  }
+  function bindPublicationEvents(){
+    $('btn-public-prepare').addEventListener('click',()=>{try{$('public-json').value=HKData.getPublicationJSON();showToast('✅ 已準備 JSON，請複製並在 GitHub 提交。');}catch(e){showToast(e.message,true);}});
+    $('btn-public-copy').addEventListener('click',async()=>{const el=$('public-json');if(!el.value){showToast('請先準備發布資料',true);return;}try{await navigator.clipboard.writeText(el.value);showToast('✅ 已複製，請在 GitHub 取代全部內容。');}catch(_){el.focus();el.select();showToast('請手動複製已選取 JSON。');}});
+    $('btn-public-fixed').addEventListener('click',()=>{
+      if(!state.liveSession?.meeting){showToast('沒有本機賽日',true);return;}
+      if(!confirm('發布目前完整排位表為該範本的固定賽日？不包含個人賽果、重播或餘額。'))return;
+      try{const id=HKData.stageFixedMeeting(state.liveSession.meeting);refreshPublicationStatus();showToast('✅ '+id+' 已加入發布草稿。');}catch(e){showToast(e.message,true);}
+    });
+    $('btn-public-remove').addEventListener('click',()=>{const id=$('public-fixed-remove').value;if(id&&confirm('取消固定排位表？')){if(!HKData.removeFixedMeeting(id)){showToast('儲存失敗',true);return;}refreshPublicationStatus();}});
+  }
   function populateStaticDropdowns() {
     const countries = HKData.OVERSEAS_COUNTRIES || {};
     const ccOptions = Object.keys(countries).map(cc => {
@@ -203,7 +223,8 @@
 
     $('btn-reset-all-data').addEventListener('click', () => {
       if (!confirm('確定將全部賽事日範本、本地香港馬匹及國際外隊馬匹還原為系統預設值？')) return;
-      HKData.resetAdminConfig('all');
+      if(!HKData.resetAdminConfig('all')){showToast('草稿儲存失敗',true);return;}
+      refreshPublicationStatus();
       syncFromHKData();
       renderMeetingSidebar();
       renderMeetingEditor();
@@ -446,8 +467,9 @@
         }
         ids.add(m.id);
       }
-      HKData.saveAdminConfig({ meetingTemplates: state.meetings });
-      showToast('✅ 賽事日設定已儲存！返回遊戲並點選賽馬日即刻生效！');
+      if(!HKData.saveAdminConfig({ meetingTemplates: state.meetings })){showToast('草稿驗證或儲存失敗',true);return;}
+      refreshPublicationStatus();
+      showToast('✅ 賽事日草稿已儲存，待全網發布。');
     });
   }
 
@@ -559,13 +581,15 @@
         showToast('⚠️ 外隊馬匹庫不可為空！', true);
         return;
       }
-      HKData.saveAdminConfig({ overseasRaiders: clean });
-      showToast(`✅ 已儲存 ${clean.length} 匹國際外隊馬匹至遊戲！`);
+      if(!HKData.saveAdminConfig({ overseasRaiders: clean })){showToast('草稿驗證或儲存失敗',true);return;}
+      refreshPublicationStatus();
+      showToast(`✅ 已儲存 ${clean.length} 匹國際外隊馬匹草稿，待全網發布。`);
     });
 
     $('btn-reset-overseas').addEventListener('click', () => {
       if (!confirm('確定還原為預設 82 匹國際外隊馬匹？')) return;
-      HKData.resetAdminConfig('overseas');
+      if(!HKData.resetAdminConfig('overseas')){showToast('草稿儲存失敗',true);return;}
+      refreshPublicationStatus();
       syncFromHKData();
       renderOverseasTable();
       showToast('✅ 已還原預設外隊馬匹庫！');
@@ -634,15 +658,17 @@
         return;
       }
       state.localHorses = clean;
-      HKData.saveAdminConfig({ horseNames: clean });
+      if(!HKData.saveAdminConfig({ horseNames: clean })){showToast('草稿驗證或儲存失敗',true);return;}
+      refreshPublicationStatus();
       updateCounts();
       renderLocalHorsesGrid();
-      showToast(`✅ 已儲存 ${clean.length} 匹本地香港馬匹！`);
+      showToast(`✅ 已儲存 ${clean.length} 匹本地香港馬匹草稿，待全網發布。`);
     });
 
     $('btn-reset-local').addEventListener('click', () => {
       if (!confirm('確定還原為系統預設本地馬匹庫？')) return;
-      HKData.resetAdminConfig('localHorses');
+      if(!HKData.resetAdminConfig('localHorses')){showToast('草稿儲存失敗',true);return;}
+      refreshPublicationStatus();
       syncFromHKData();
       renderLocalHorsesGrid();
       showToast('✅ 已還原預設本地馬匹庫！');
@@ -822,7 +848,7 @@
       }
       state.liveSession.savedAt = Date.now();
       localStorage.setItem(SESSION_SAVE_KEY, JSON.stringify(state.liveSession));
-      showToast('✅ 已套用至進行中賽事！返回或重新整理遊戲主頁即見最新馬匹與參數！');
+      showToast('✅ 已套用至本機賽事；全網生效請另按「加入全網固定賽日」。');
     });
   }
 
@@ -1136,5 +1162,5 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', bindAuth);
+  document.addEventListener('DOMContentLoaded', async()=>{await HKData.loadPublicConfig();HKData.restoreAdminDraft();bindAuth();});
 })();
