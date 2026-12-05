@@ -724,8 +724,9 @@ const HKRaceEngine = (() => {
             const surplus = curStamPct - reserveTarget;
             const style = r.horse.style.id;
             const bias = style === 'front' ? 0.010 : style === 'stalker' ? 0.004 : style === 'midfield' ? -0.004 : -0.010;
-            const cruise = 0.939 + short * 0.042 + 0.038 * late + bias * (1 - 2 * late) + clamp(surplus * 0.20, -0.07, 0.04);
-            const desired = cruise + (inp.hold ? -0.045 : inp.urge ? 0.040 + 0.033 * late : 0);
+            const sprintAssist = clamp((dist - 1000) / 200, 0, 1);
+            const cruise = 0.939 + short * 0.042 - 0.012 * (1 - sprintAssist) + 0.038 * late + bias * (1 - 2 * late) + clamp(surplus * 0.20, -0.07, 0.04);
+            const desired = cruise + (inp.hold ? -0.045 : inp.urge ? (0.040 + 0.033 * late) * (0.35 + 0.65 * sprintAssist) : 0);
             effort = Math.min(desired, sustainable + 0.02 + 0.045 * late);
             r.paceLimited = inp.urge && effort < desired - 0.008;
           }
@@ -1032,7 +1033,7 @@ const HKRaceEngine = (() => {
       const budget = Math.max(0, r.stamina - r.maxStamina * 0.14) / timeLeft / r.stamEff;
       const sustainable = 0.84 + 0.24 * Math.sqrt(Math.max(0, (budget - 0.20) / 1.02));
       if (dist > 1200) targetEffort = Math.min(targetEffort, sustainable + 0.035 * late);
-      if (this.casualJockey) targetEffort -= 0.020; // explicit solo assisted difficulty
+      if (this.casualJockey) targetEffort -= 0.020 * clamp((dist - 1000) / 200, 0, 1); // explicit solo assisted difficulty
       r.aiWhipTimer -= dt;
       const canWhip = surplus > 0.055 + (1 - short) * 0.045 || (remaining < 200 && stamPct > 0.22);
       if (progress > 0.23 && canWhip && !traffic.boxed && r.aiWhipTimer <= 0 && r.whipBoostTimer <= 0 && stamPct > 0.16 && (remaining <= 200 || r.aiWhipsUsed < 12)) {
