@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#062b21" />
+  <title>香江駿馬｜香港賽馬模擬遊戲 (騎師模式 & 公眾下注)</title>
+  <link rel="stylesheet" href="css/style.css?v=26" />
+</head>
+<body>
+  <!-- 頂部導覽列 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-emblem">🏇</span>
+        <div>
+          <h1 class="brand-title">香江駿馬</h1>
+          <span class="brand-sub">香港賽馬模擬・沙田 / 跑馬地</span>
+        </div>
+      </div>
+
+      <!-- 雙模式切換器 -->
+      <div class="mode-switcher" role="tablist" aria-label="遊戲模式切換">
+        <button id="btn-mode-betting" class="mode-btn active" data-mode="betting" role="tab">
+          🎫 公眾下注模式
+        </button>
+        <button id="btn-mode-jockey" class="mode-btn" data-mode="jockey" role="tab">
+          🏇 騎師下場騎馬
+        </button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="venue-selector">
+        <label for="select-meeting" class="sr-only">選擇賽馬日</label>
+        <select id="select-meeting" title="切換香港賽馬會賽馬日">
+          <option value="hkir">🇭🇰 沙田・香港國際賽日 (8場)</option>
+          <option value="champions">🏆 沙田・冠軍賽馬日 (8場)</option>
+          <option value="derby">👑 沙田・打吡及三冠日 (8場)</option>
+          <option value="happyvalley">🌃 跑馬地・一月盃夜賽 (8場)</option>
+          <option value="st_random">🎲 沙田・完全隨機賽日 (8場)</option>
+          <option value="hv_random">🎲 跑馬地・完全隨機夜賽 (8場)</option>
+        </select>
+        <button id="btn-new-race" class="btn-icon-text" title="重新編排全新賽馬日">🔄 新賽日</button>
+      </div>
+
+      <div class="wallet-pill" id="wallet-pill" title="戶口結餘">
+        <span class="pill-label">結餘</span>
+        <span class="pill-value" id="hud-balance">$10,000</span>
+        <button id="btn-relief" class="btn-relief hidden" title="領取 $5,000 救濟籌碼">+救濟</button>
+      </div>
+
+      <div class="career-pill" title="騎師生涯戰績 (冠/出賽)">
+        <span class="pill-label">騎師</span>
+        <span class="pill-value" id="hud-career">0冠 / 0場</span>
+      </div>
+
+      <button id="btn-open-mp" class="btn-icon-text mp-nav-btn" title="建立或加入最多 4 人聯機房間">🌐 聯機</button>
+      <button id="btn-open-guide" class="btn-icon-text" title="查看完整玩法教學、最後200米車輪鞭、外隊馬匹與致勝攻略">📖 玩法攻略</button>
+      <button id="btn-import-replay-nav" class="btn-icon-text" title="匯入已下載的 .hkrace.json 賽事檔案觀看回放">🎞️ 匯入回放</button>
+      <button id="btn-history" class="btn-icon-text" title="遊戲存檔備份還原與個人戰績紀錄">💾 存檔/紀錄</button>
+      <button id="btn-voice-toggle" class="btn-icon-text active-pill" title="開啟/關閉廣東話現場旁述">🎙️ 旁述開</button>
+      <button id="btn-sound" class="btn-icon" title="開啟/關閉音效">🔊</button>
+      <a href="admin.html" id="btn-admin-console" class="btn-icon" title="管理員後台控制台" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">⚙️</a>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="main-container">
+    <!-- ==================== 聯機房間常駐狀態列 (進房後顯示) ==================== -->
+    <div id="mp-room-bar" class="mp-room-bar hidden">
+      <div class="mp-bar-top">
+        <div class="mp-bar-info">
+          <span class="mp-room-badge">🌐 聯機房間 <strong id="mp-bar-code">------</strong></span>
+          <button type="button" id="btn-mp-copy" class="chip-btn" title="複製邀請連結分享給朋友">📋 複製邀請</button>
+          <span id="mp-bar-lock" class="mp-lock-pill">🔓 未開跑・房主可修改設定</span>
+        </div>
+        <div class="mp-bar-actions">
+          <button type="button" id="btn-mp-ready" class="btn-gold btn-sm hidden">✅ 我已準備就緒</button>
+          <button type="button" id="btn-mp-leave" class="btn-danger-outline btn-sm">🚪 離開房間</button>
+        </div>
+      </div>
+      <div class="mp-players-strip" id="mp-players-strip"></div>
+      <div id="mp-room-notice" class="mp-room-notice hidden"></div>
+    </div>
+
+    <!-- ==================== 1. 賽前大堂 (本日賽程 / 排位表 / 下注 / 選馬) ==================== -->
+    <section id="view-lobby" class="view active">
+      <!-- 本日香港賽馬會賽程表 (全日 8 場) -->
+      <div class="card schedule-card" id="meeting-schedule-card">
+        <div class="schedule-header">
+          <div class="schedule-title-wrap">
+            <span class="schedule-day-tag" id="schedule-venue-tag">沙田日賽</span>
+            <h3 id="schedule-meeting-name">📅 本日賽程表：浪琴香港國際賽事日</h3>
+            <span class="schedule-going-summary" id="schedule-going-summary">草地：好地 ｜ 泥地：好地</span>
+          </div>
+          <div class="schedule-header-actions">
+            <button type="button" id="btn-import-replay-lobby" class="btn-icon-text replay-import-btn" title="從電腦或手機匯入已保存的賽事檔案觀看 3D 回放">🎞️ 匯入賽事回放</button>
+            <button type="button" id="btn-toggle-schedule-table" class="btn-icon-text">📋 展開全日詳細表</button>
+          </div>
+        </div>
+
+        <!-- 互動場次卡片列 (可點選任一場次預覽排位表或挑選過關關次) -->
+        <div class="schedule-strip" id="schedule-strip"></div>
+
+        <!-- 可展開的全日詳細賽程表 -->
+        <div class="schedule-table-wrap hidden" id="schedule-full-table-wrap">
+          <table class="schedule-table">
+            <thead>
+              <tr>
+                <th>場次</th>
+                <th>時間</th>
+                <th>賽事名稱</th>
+                <th>班次</th>
+                <th>跑道</th>
+                <th>途程</th>
+                <th>場地</th>
+                <th>總獎金</th>
+                <th>狀態 / 頭馬</th>
+              </tr>
+            </thead>
+            <tbody id="schedule-full-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 預覽未來/過往場次提示橫幅 (挑選過關時方便一鍵返回本場，已完賽場次可直接重播) -->
+      <div class="preview-banner hidden" id="preview-race-banner">
+        <span id="preview-banner-text">👀 正在預覽第 4 場「浪琴香港瓶」排位表（可供「過關」選馬）</span>
+        <div class="preview-banner-actions">
+          <button type="button" id="btn-preview-replay-race" class="btn-primary btn-sm hidden">🎬 重播此場賽事</button>
+          <button type="button" id="btn-back-current-race" class="btn-gold btn-sm">↩️ 返回本場開跑</button>
+        </div>
+      </div>
+
+      <!-- 賽事資訊橫幅 -->
+      <div class="race-banner" id="race-banner">
+        <div class="race-banner-main">
+          <span class="race-num-badge" id="banner-race-num">第 1 場</span>
+          <span class="race-class-badge" id="banner-class">第一班</span>
+          <h2 class="race-title" id="banner-title">樂聲盃</h2>
+          <span class="race-time" id="banner-time">開跑時間 13:00</span>
+        </div>
+        <div class="race-banner-meta">
+          <div class="meta-chip">🏟️ <strong id="banner-venue">沙田馬場 (草地)</strong></div>
+          <div class="meta-chip">📏 <strong id="banner-distance">1400米</strong></div>
+          <div class="meta-chip">🌿 場地：<strong id="banner-going">好地</strong></div>
+          <div class="meta-chip">🏆 總獎金：<strong id="banner-prize">$3,720,000</strong></div>
+          <div class="meta-chip tipster-chip">🎯 評馬人貼士：<strong id="banner-tips">1 - 3 - 5 - 8</strong></div>
+        </div>
+      </div>
+
+      <!-- 雙欄主區：左排位表 + 右功能面板 -->
+      <div class="lobby-grid">
+        <!-- 左側：排位表與馬匹詳細分析 -->
+        <div class="lobby-left">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title-group">
+                <h3>📋 出賽排位表及即時賠率板</h3>
+                <span class="live-dot-label"><span class="live-dot"></span> 臨場賠率跳動中</span>
+              </div>
+              <span class="card-hint" id="card-mode-hint">點擊馬匹查看詳細能力與晨操，或直接選號投注</span>
+            </div>
+
+            <div class="table-wrap">
+              <table class="racecard-table" id="racecard-table">
+                <thead>
+                  <tr>
+                    <th class="col-num">馬號</th>
+                    <th class="col-silk">綵衣</th>
+                    <th class="col-horse">馬名 / 跑法 / 狀態</th>
+                    <th class="col-draw">檔</th>
+                    <th class="col-wt">負磅</th>
+                    <th class="col-jockey">騎師 / 練馬師</th>
+                    <th class="col-form">近績</th>
+                    <th class="col-odds">獨贏</th>
+                    <th class="col-odds">位置</th>
+                    <th class="col-act">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="racecard-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 馬匹深度資料面板 -->
+          <div class="card inspector-card" id="horse-inspector">
+            <div class="inspector-header">
+              <div class="inspector-title">
+                <div id="insp-silk"></div>
+                <div>
+                  <h4 id="insp-name">請點選馬匹查看詳細分析</h4>
+                  <div class="insp-sub" id="insp-sub">評分 / 騎師 / 練馬師 / 跑法</div>
+                </div>
+              </div>
+              <div class="insp-badges" id="insp-badges"></div>
+            </div>
+            <div class="inspector-body">
+              <div class="stat-bars" id="insp-stats"></div>
+              <div class="insp-notes">
+                <div class="note-box">
+                  <span class="note-label">🔍 沙圈實況觀察</span>
+                  <p id="insp-paddock">-</p>
+                </div>
+                <div class="note-box">
+                  <span class="note-label">🌅 晨操試閘報告</span>
+                  <p id="insp-trackwork">-</p>
+                </div>
+                <div class="note-box">
+                  <span class="note-label">🧭 跑法戰術特性</span>
+                  <p id="insp-style-desc">-</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右側：模式專屬面板 -->
+        <aside class="lobby-right" id="lobby-action-panel">
+          <!-- 公眾下注終端機 -->
+          <div id="panel-betting" class="card side-panel">
+            <div class="card-header">
+              <h3>🎫 香港賽馬會・公眾投注站</h3>
+            </div>
+
+            <!-- 彩池選擇 (3x2：獨贏 / 位置 / 連贏 / 位置Q / 單T / 混合過關) -->
+            <div class="bet-type-tabs" id="bet-type-tabs">
+              <button class="bet-tab active" data-type="WIN">獨贏</button>
+              <button class="bet-tab" data-type="PLACE">位置</button>
+              <button class="bet-tab" data-type="QUINELLA">連贏 Q</button>
+              <button class="bet-tab" data-type="QUINELLA_PLACE">位置Q</button>
+              <button class="bet-tab" data-type="TRIO">單T</button>
+              <button class="bet-tab allup-tab" data-type="ALLUP">🔥 過關</button>
+            </div>
+            <p class="bet-type-desc" id="bet-type-desc">選中第 1 名衝線馬匹即可獲派彩</p>
+
+            <!-- 過關專屬組裝區 (選擇 過關 Tab 時顯示) -->
+            <div class="allup-builder hidden" id="allup-builder">
+              <div class="allup-row-head">
+                <span>1. 切換場次選關 (最多 4 關)</span>
+                <span class="allup-formula-badge" id="allup-formula-badge">未滿 2 關</span>
+              </div>
+              <div class="allup-race-pills" id="allup-race-pills"></div>
+
+              <div class="allup-row-head" style="margin-top:8px">
+                <span>2. 本關彩池 (第 <strong id="allup-cur-rnum">1</strong> 場)</span>
+                <div class="allup-pool-toggle">
+                  <button type="button" class="chip-btn active" id="btn-allup-pool-win" data-apool="WIN">獨贏</button>
+                  <button type="button" class="chip-btn" id="btn-allup-pool-place" data-apool="PLACE">位置</button>
+                </div>
+              </div>
+
+              <div class="allup-draft-list" id="allup-draft-list">
+                <div class="empty-tip" style="padding:8px">點選下方馬號即可將此場加入過關單（需選 2 至 4 個不同場次）</div>
+              </div>
+            </div>
+
+            <!-- 快速選號按鈕陣列 -->
+            <div class="section-label">
+              <span id="bet-pick-title">選擇心水馬號</span>
+              <span id="bet-pick-counter" class="accent-text">已選 0 / 1</span>
+            </div>
+            <div class="horse-number-grid" id="bet-number-grid"></div>
+
+            <!-- 注額選擇 -->
+            <div class="section-label">
+              <span>投注金額 (每注最低 $10)</span>
+              <span class="est-odds-label">預計倍數：<strong id="bet-est-odds">-</strong></span>
+            </div>
+            <div class="stake-chips">
+              <button class="stake-chip" data-stake="10">$10</button>
+              <button class="stake-chip" data-stake="50">$50</button>
+              <button class="stake-chip active" data-stake="100">$100</button>
+              <button class="stake-chip" data-stake="500">$500</button>
+              <button class="stake-chip" data-stake="1000">$1,000</button>
+              <button class="stake-chip allin" data-stake="ALL">ALL IN</button>
+            </div>
+
+            <div class="stake-input-row">
+              <div class="input-prefix-wrap">
+                <span>$</span>
+                <input type="number" id="bet-stake-input" min="10" step="10" value="100" />
+              </div>
+              <button id="btn-add-ticket" class="btn-secondary">➕ 加入投注單</button>
+            </div>
+
+            <div class="est-return-bar">
+              <span>預計派彩回報：</span>
+              <strong id="bet-est-return">$0</strong>
+            </div>
+
+            <!-- 目前注單列表 -->
+            <div class="ticket-list-header">
+              <span>本場單場注單 (<span id="ticket-count">0</span>)</span>
+              <span>總注額：<strong id="ticket-total-stake">$0</strong></span>
+            </div>
+            <div class="ticket-list" id="ticket-list">
+              <div class="empty-tip">尚未加入任何注單（亦可直接免費觀賽）</div>
+            </div>
+
+            <!-- 進行中跨場過關注單 -->
+            <div class="active-allup-section hidden" id="active-allup-section">
+              <div class="ticket-list-header">
+                <span>🔥 本日過關注單 (<span id="allup-active-count">0</span>)</span>
+                <span class="accent-text">跨場自動過關派彩</span>
+              </div>
+              <div class="ticket-list" id="active-allup-list"></div>
+            </div>
+
+            <div class="pro-tips-box">
+              <div class="pro-tips-head">
+                <h4>💡 睇馬選膽小貼士</h4>
+                <button type="button" id="btn-bet-guide-link" class="pro-tips-link">📖 完整攻略</button>
+              </div>
+              <ul class="pro-tips-list">
+                <li><strong>🔥 狀態大勇</strong>直接反映在四維數值與耐力上限，大熱穩膽最可靠，同時仍有冷門爆冷機會！</li>
+                <li><strong>中長途（1600m+）</strong>重「耐力＋爆發」，<strong>跑馬地</strong>內檔（1–4 檔）彎位慳位特別著數。</li>
+                <li>點選上方不同場次可組裝 <strong>2–4 串 1 混合過關</strong>，倍數連乘回報倍增！</li>
+              </ul>
+            </div>
+
+            <button id="btn-start-bet-race" class="btn-primary btn-lg btn-block">
+              🏁 截止投注・開始賽事直播
+            </button>
+          </div>
+
+          <!-- 騎師策騎簡報面板 -->
+          <div id="panel-jockey" class="card side-panel hidden">
+            <div class="card-header">
+              <h3>🏇 騎師下場出賽簡報</h3>
+            </div>
+
+            <div class="hkjc-rule-notice">
+              ℹ️ 根據香港賽馬會規例，出賽騎師不可於同場賽事進行投注。贏得名次將獲發策騎費及賽事獎金分成！
+            </div>
+
+            <!-- 國際一級賽外隊馬匹：練馬師邀請函 / 外隊策騎權狀態面板 -->
+            <div id="jockey-overseas-box" class="overseas-panel-box hidden"></div>
+
+            <div class="mount-preview" id="jockey-mount-preview">
+              <!-- 由 JS 填入選中座騎 -->
+            </div>
+
+            <!-- 騎師視角選擇器 -->
+            <div class="view-mode-box">
+              <span class="section-label" style="margin-bottom:6px">
+                <span>👁️ 策騎鏡頭視角</span>
+                <span class="accent-text">賽中可按 [V] 隨時切換</span>
+              </span>
+              <div class="view-mode-tabs">
+                <button type="button" class="view-mode-btn active" id="btn-pref-fpv" data-view="fpv">
+                  🏇 第一人稱視角 (臨場感)
+                </button>
+                <button type="button" class="view-mode-btn" id="btn-pref-side" data-view="side">
+                  📺 電視橫向視角
+                </button>
+              </div>
+            </div>
+
+            <!-- 搞怪出賽座駕選擇器 (電單車 / F1 跑車純娛樂，不設獎金！) -->
+            <div class="view-mode-box vehicle-mode-box" id="vehicle-mode-box">
+              <span class="section-label" style="margin-bottom:6px">
+                <span>🤡 搞怪出賽座駕選項</span>
+                <span class="accent-text">娛樂載具無獎金</span>
+              </span>
+              <div class="vehicle-mode-tabs">
+                <button type="button" class="vehicle-mode-btn active" data-vehicle="horse">
+                  <span>🐎 正式賽馬</span>
+                  <small>正常獎金</small>
+                </button>
+                <button type="button" class="vehicle-mode-btn" data-vehicle="moto">
+                  <span>🏍️ 電單車</span>
+                  <small>搞怪・$0獎金</small>
+                </button>
+                <button type="button" class="vehicle-mode-btn" data-vehicle="f1">
+                  <span>🏎️ F1 跑車</span>
+                  <small>極速・$0獎金</small>
+                </button>
+              </div>
+              <div id="vehicle-exhibition-notice" class="vehicle-warn-banner hidden">
+                ⚠️ <strong>搞怪娛樂模式已啟用</strong>：本場將駕駛搞怪載具與馬匹同場競技，<strong>不會獲得策騎費、任何獎金分成（含外隊奪冠加碼獎金），亦不計入正式騎師勝場</strong>！
+              </div>
+            </div>
+
+            <div class="controls-guide" id="jockey-controls-guide">
+              <h4>🎮 策騎操控說明 (第一人稱視角)</h4>
+              <ul id="jockey-controls-list">
+                <li><kbd>Space</kbd> <strong>開閘反應 & 節奏打鞭</strong>：開閘瞬間按下搶先彈出；中段對準黃金區間打鞭加速。</li>
+                <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：進入最後 200 米免睇節奏條且無上限，狂按 <kbd>Space</kbd> 必出完美打鞭，後上／中置馬爆發最強！</li>
+                <li><kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd> <strong>左右移欄走位</strong>：香港右轉賽道向右貼近純白內欄慳位、向左移出外疊望空衝刺。</li>
+                <li><kbd>↑</kbd> / <kbd>W</kbd> <strong>推騎</strong> ・ <kbd>↓</kbd> / <kbd>S</kbd> <strong>收韁留力</strong>：躲於前馬後「遮擋」回氣更快，留力入直路後勁驚人！</li>
+                <li><kbd>V</kbd> <strong>即時切換視角</strong>：隨時於「第一人稱」與「橫向視角」之間切換。</li>
+              </ul>
+            </div>
+
+            <div class="pro-tips-box">
+              <div class="pro-tips-head">
+                <h4>🎯 騎師致勝秘訣</h4>
+                <button type="button" id="btn-jockey-guide-link" class="pro-tips-link">📖 完整攻略</button>
+              </div>
+              <ul class="pro-tips-list">
+                <li><strong>後上／中置馬</strong>：早中段貼右內欄用「🧘 收韁留力」躲馬後遮擋回氣，入直路 400m 向左拉出外疊望空「🔥 全力推騎」，最後 200m 狂按<strong>車輪鞭</strong>一舉反超！</li>
+                <li><strong>放頭／前置馬</strong>：捉準開閘響鈴即按 Space 搶欄，彎位貼實內欄避開蝕位，留少許體力頂住最後 200m 車輪鞭衝線！</li>
+                <li><strong>🌍 G1 外隊馬匹</strong>：紙面實力極強惟場地適性不明；可憑充裕結餘<strong>買起策騎權</strong>，或累計 <strong>3 場頭馬</strong>獲外隊練馬師免費誠邀出戰兼奪冠享巨額加碼獎金！</li>
+              </ul>
+            </div>
+
+            <button id="btn-start-jockey-race" class="btn-gold btn-lg btn-block">
+              🏇 策騎上陣！進閘開跑
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- 手機版底部浮動快捷列 (毋須捲動即可跳至投注/開跑) -->
+      <div class="mobile-sticky-bar" id="mobile-sticky-bar">
+        <button type="button" id="btn-mobile-scroll-panel" class="btn-secondary mobile-bar-sub">🎫 前往投注單</button>
+        <button type="button" id="btn-mobile-start-race" class="btn-gold mobile-bar-cta">🏁 立即開跑</button>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 即時賽事進行畫面 ==================== -->
+    <section id="view-race" class="view">
+      <!-- 頂部評述與計時列 -->
+      <div class="race-broadcast-bar">
+        <div class="broadcast-badge">LIVE 直播</div>
+        <div class="voice-eq" id="voice-eq" title="廣東話現場旁述發聲中">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="commentary-text" id="live-commentary">所有參賽馬匹正準備入閘...</div>
+        <select id="select-voice" class="voice-select" title="選擇廣東話旁述語音"></select>
+        <div class="broadcast-clock" id="live-clock">0:00.00</div>
+      </div>
+
+      <!-- 主賽道 Canvas + 即時名次欄 -->
+      <div class="race-stage-grid">
+        <div class="canvas-wrapper">
+          <canvas id="race-canvas"></canvas>
+          <!-- 浮動即時提示 (出閘評價 / 完美打鞭 / 塞車警告) -->
+          <div id="canvas-toast" class="canvas-toast hidden"></div>
+        </div>
+
+        <aside class="live-leaderboard">
+          <div class="lb-header">
+            <span>即時排名</span>
+            <span id="lb-camera-hint" class="lb-hint">點擊追蹤鏡頭</span>
+          </div>
+          <div class="lb-list" id="live-leaderboard-list"></div>
+        </aside>
+      </div>
+
+      <!-- 底部操控 / 觀賽控制區 -->
+      <div class="race-bottom-deck">
+        <!-- 騎師即時儀表板 & 控制按鈕 -->
+        <div id="hud-jockey-controls" class="jockey-hud hidden">
+          <div class="hud-meters">
+            <div class="hud-mount-info">
+              <span id="hud-rank-badge" class="rank-pill">第 - 位</span>
+              <strong id="hud-mount-name">座騎名稱</strong>
+              <span id="hud-speed" class="speed-pill">0.0 km/h</span>
+              <span id="hud-status-tag" class="status-tag">步韻正常</span>
+              <button id="btn-toggle-fpv-live" class="chip-btn active" title="切換第一人稱／橫向視角 (快捷鍵 V)">👁️ 第一人稱 [V]</button>
+            </div>
+
+            <div class="meter-row">
+              <span class="meter-label" id="hud-stamina-label">⚡ 體力值</span>
+              <div class="stamina-track">
+                <div class="stamina-fill" id="hud-stamina-fill" style="width: 100%"></div>
+              </div>
+              <span class="meter-val" id="hud-stamina-val">100%</span>
+            </div>
+
+            <div class="meter-row">
+              <span class="meter-label" id="hud-rhythm-label">🎯 節奏打鞭</span>
+              <div class="rhythm-track" id="hud-rhythm-track">
+                <div class="rhythm-sweetspot"></div>
+                <div class="rhythm-cursor" id="hud-rhythm-cursor"></div>
+              </div>
+              <span class="meter-val" id="hud-whip-left">鞭 12/12</span>
+            </div>
+          </div>
+
+          <!-- 人性化雙拇指操控區：三段一鍵步速 + 左手滑動移欄 + 右手節奏發光打鞭 -->
+          <div class="jockey-pad-v2">
+            <!-- 一鍵切換步速檔位 (毋須長按！解放左手專心轉線) -->
+            <div class="pace-selector" role="group" aria-label="步速檔位">
+              <button type="button" class="pace-btn" id="pace-hold" data-pace="hold">🧘 收韁留力</button>
+              <button type="button" class="pace-btn active" id="pace-cruise" data-pace="cruise">🐎 自然順跑</button>
+              <button type="button" class="pace-btn" id="pace-urge" data-pace="urge">🔥 全力推騎</button>
+            </div>
+
+            <!-- 左手移欄滑動雙鍵 + 右手超大打鞭鍵 -->
+            <div class="thumb-action-row">
+              <div class="steer-rocker" id="steer-rocker">
+                <button type="button" class="steer-btn" id="pad-inner" title="移出外疊望空 (← / A)">
+                  <span class="steer-arrow">◀</span>
+                  <span class="steer-lbl" id="lbl-pad-inner">向外疊</span>
+                </button>
+                <button type="button" class="steer-btn" id="pad-outer" title="貼近內欄慳位 (→ / D)">
+                  <span class="steer-arrow">▶</span>
+                  <span class="steer-lbl" id="lbl-pad-outer">向內欄</span>
+                </button>
+              </div>
+
+              <button type="button" class="pad-action-btn" id="pad-whip">
+                <span class="pad-action-icon">⚡</span>
+                <span class="pad-action-text" id="pad-whip-label">出閘 / 打鞭</span>
+                <span class="pad-action-sub" id="pad-whip-hint">亮金光即按！</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 公眾觀賽控制台 -->
+        <div id="hud-betting-controls" class="betting-hud hidden">
+          <div class="betting-hud-left">
+            <span class="hud-section-title">🎫 本場有效投注</span>
+            <div class="live-bets-strip" id="live-bets-strip">
+              <span class="muted">本場純觀賽（未落注）</span>
+            </div>
+          </div>
+          <div class="betting-hud-right">
+            <div class="control-group">
+              <span>鏡頭：</span>
+              <button id="btn-cam-leader" class="chip-btn active">領先集團</button>
+              <button id="btn-cam-bet" class="chip-btn">心水投注馬</button>
+            </div>
+            <div class="control-group">
+              <span>倍速：</span>
+              <button class="chip-btn speed-btn active" data-speed="1">1x</button>
+              <button class="chip-btn speed-btn" data-speed="1.5">1.5x</button>
+              <button class="chip-btn speed-btn" data-speed="2">2x</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 賽果與派彩結算畫面 ==================== -->
+    <section id="view-results" class="view">
+      <div class="results-header-banner" id="results-banner">
+        <div>
+          <span id="res-photo-badge" class="photo-badge hidden">📸 終點影相決定勝負</span>
+          <h2 id="res-title">第 1 場 賽事官方賽果</h2>
+          <p id="res-subtitle">沙田馬場 (草地) 1400米・好地</p>
+        </div>
+        <div class="results-actions">
+          <button id="btn-open-replay" class="btn-primary btn-lg">🎬 第三人稱賽事重播</button>
+          <button id="btn-download-replay" class="btn-secondary btn-lg" title="將今場賽事完整軌跡與旁述下載保存，日後隨時匯入重溫！">💾 下載賽事回放</button>
+          <button id="btn-next-race" class="btn-gold btn-lg">➡️ 進入下一場賽事</button>
+          <button id="btn-switch-mode-after" class="btn-secondary btn-lg">🔄 切換模式</button>
+        </div>
+      </div>
+
+      <!-- 官方終點影相照片卡 -->
+      <div class="card photo-finish-card" id="photo-finish-card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3>📸 香港賽馬會・官方終點影相照片 (PHOTO FINISH)</h3>
+            <span id="pf-margin-pill" class="pf-margin-pill">勝負距離：-</span>
+          </div>
+          <div class="pf-controls">
+            <button id="btn-pf-zoom" class="chip-btn" title="放大檢視衝線鼻位">🔎 2x 鼻位特寫</button>
+            <button id="btn-pf-contrast" class="chip-btn" title="切換裁判高對比模式">🎛️ 裁判高對比</button>
+            <button id="btn-pf-replay" class="chip-btn active" title="從第三人稱角度重溫今場賽事">🎬 第三人稱重播</button>
+          </div>
+        </div>
+        <div class="photo-finish-stage">
+          <canvas id="photo-finish-canvas"></canvas>
+        </div>
+      </div>
+
+      <div class="results-grid">
+        <!-- 左側：官方名次表 -->
+        <div class="card">
+          <div class="card-header">
+            <h3>🏆 官方衝線名次表</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th>名次</th>
+                  <th>馬號</th>
+                  <th>綵衣</th>
+                  <th>馬名</th>
+                  <th>騎師</th>
+                  <th>完成時間</th>
+                  <th>距離</th>
+                  <th>獨贏賠率</th>
+                </tr>
+              </thead>
+              <tbody id="results-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 右側：派彩表 / 騎師評分卡 / 聯機排行榜 -->
+        <div class="results-right">
+          <!-- 聯機房間賽日累計總獎金排名 (聯機模式顯示) -->
+          <div id="res-mp-card" class="card hidden">
+            <div class="card-header">
+              <h3>🌐 聯機房間・賽日總獎金排行榜</h3>
+            </div>
+            <div id="res-mp-content" class="mp-results-list"></div>
+          </div>
+
+          <!-- 騎師評核卡 (騎師模式顯示) -->
+          <div id="res-jockey-card" class="card hidden">
+            <div class="card-header">
+              <h3>🎖️ 騎師賽後策騎評核</h3>
+            </div>
+            <div id="res-jockey-content"></div>
+          </div>
+
+          <!-- 個人注單結算 (公眾下注模式顯示) -->
+          <div id="res-my-payout-card" class="card hidden">
+            <div class="card-header">
+              <h3>💰 你的投注派彩結算</h3>
+            </div>
+            <div id="res-my-payout-content"></div>
+          </div>
+
+          <!-- 官方派彩表 (每 $10 一注) -->
+          <div class="card">
+            <div class="card-header">
+              <h3>📊 官方彩池派彩 (每 $10 一注)</h3>
+            </div>
+            <div id="res-dividends-content" class="dividends-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 完整玩法指南與致勝攻略彈窗 -->
+  <div id="modal-guide" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-guide-dialog">
+      <div class="modal-header">
+        <h3>📖 香江駿馬・完整玩法教學與致勝攻略</h3>
+        <button id="btn-close-guide" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-sections">
+          <div class="guide-card highlight">
+            <h4>🔥 王牌機制：最後 200 米「車輪鞭」解鎖！</h4>
+            <ul>
+              <li>參照香港賽馬會實戰規例並擴大最後衝刺決戰區：當你策騎的座騎衝入<strong>最後 200 米</strong>時，畫面與打鞭鍵會燃起金紅光芒，自動解鎖<strong>「車輪鞭」</strong>！</li>
+              <li><strong>免睇節奏條、必出完美打鞭</strong>：最後 200 米毋須再對準節奏條中心，每次按下 <kbd>Space</kbd>（或手機打鞭鍵）皆 <strong>100% 判定完美爆發</strong>，且冷卻更短（0.26 秒）兼<strong>不受 12 鞭上限限制</strong>！</li>
+              <li><strong>後上／中置馬最強殺手鐧</strong>：早中段留力儲足體力，入最後 400 米望空推騎、最後 200 米狂按車輪鞭，後上馬與中置馬可獲得最高爆發加成（<code>1.158x</code> / <code>1.145x</code>），真正體驗如香港馬王般一攻而破的快感！</li>
+            </ul>
+          </div>
+
+          <div class="guide-card highlight">
+            <h4>🌍 國際一級賽 (G1) 新玩法：外隊強豪壓境！</h4>
+            <ul>
+              <li>每場<strong>國際一級賽（G1）</strong>皆會從 <strong>82 匹 × 10 國（日／愛／英／法／澳／阿聯酋／美／德／紐／南非）</strong>大型外隊輪替池中，按途程專長派出 2–4 匹世界級<strong>外隊強豪</strong>（同日絕不重複、跨日自動輪換）！</li>
+              <li><strong>超強數值 × 場地適性不明</strong>：外隊馬匹紙面四維數值與評分冠絕同場，但對香港右轉草地與氣候的適應力賽前完全隱藏——有機會是<strong>「🔥 刺客黑馬」</strong>橫掃全場，亦有機會<strong>「🧳 水土不服・到此一遊」</strong>，賽後即時揭曉真相！</li>
+              <li><strong>固定主戰騎師 &amp; 兩大解鎖途徑</strong>：外隊馬配備固定海外主戰騎師（如莫雅、李慕華、川田將雅、戴圖理等），玩家一般無法選騎，除非：
+                <br>1. <strong>💰 買起策騎權</strong>：戶口結餘充裕時（約 $18,000–$36,000），可於排位表或馬匹檢視卡直接斥資買起本場策騎權！
+                <br>2. <strong>📩 熟練騎師免費受邀（奪冠加碼獎金！）</strong>：當騎師生涯頭馬累計達 <strong>3 場以上</strong>，外隊練馬師即有機會主動發函免費誠邀你擔任主戰騎師（頭馬越多受邀率越高，最高 90%）；若接受邀請並以正式賽馬成功奪冠，將額外獲發 <strong>+60% 獎金分成 ＋ $50,000 國際奪冠特別獎金</strong>！</li>
+            </ul>
+          </div>
+
+          <div class="guide-card">
+            <h4>🏇 騎師策騎實戰操控與四大跑法攻略</h4>
+            <ul>
+              <li><strong>香港右轉跑道方向</strong>：第一人稱視角下，<strong>右側純白護欄為內欄（彎心慳位）</strong>、<strong>左側金邊護欄為外欄（望空衝刺）</strong>；按 <kbd>→</kbd>/<kbd>D</kbd> 向內欄、<kbd>←</kbd>/<kbd>A</kbd> 向外疊。按 <kbd>V</kbd> 可隨時切換橫向電視直播視角。</li>
+              <li><strong>開閘反應</strong>：倒數歸零開閘響鈴瞬間（0.24 秒內）按 <kbd>Space</kbd> 觸發「⚡ 神速出閘 (S)」搶佔靚位；切忌過早搶閘受阻。</li>
+              <li><strong>遮擋省力 &amp; 耐力管理</strong>：躲在前馬正後方約 2–10 米可獲<strong>遮擋（-30% 體力消耗）</strong>；配合「🧘 收韁留力」更能<strong>主動回補體力</strong>！耐力 90+ 鐵肺馬續航極強，耐力 60–70 馬匹切忌早段亂推。</li>
+            </ul>
+            <div class="guide-style-grid">
+              <div class="guide-style-item">
+                <strong style="color:#f87171">🔴 放頭跑法（Front）</strong>
+                捉緊開閘即搶貼右內欄領放，中段切回「自然順跑」省力，留足 30%+ 體力於最後 200 米車輪鞭頂住衝線。
+              </div>
+              <div class="guide-style-item">
+                <strong style="color:#fbbf24">🟠 前置跑法（Stalker）</strong>
+                緊守第 2–4 位躲在領放馬身後食遮擋慳位，轉入最後直路拉出二疊望空率先發力。
+              </div>
+              <div class="guide-style-item">
+                <strong style="color:#60a5fa">🔵 中置跑法（Midfield）</strong>
+                早中段守住中游內欄遮擋省力，約 450 米提早移出中檔望空切「🔥 全力推騎」，最後 200 米車輪鞭爆發力極強！
+              </div>
+              <div class="guide-style-item">
+                <strong style="color:#c084fc">🟣 後上跑法（Closer）</strong>
+                前半程放心用「🧘 收韁留力」配遮擋蓄滿 80%+ 體力，入最後直路移出外疊望空「🔥 全力推騎」＋最後 200 米狂打車輪鞭！
+              </div>
+            </div>
+          </div>
+
+          <div class="guide-card">
+            <h4>🎫 公眾下注彩池、沙圈狀態與睇馬貼士</h4>
+            <ul>
+              <li><strong>彩池齊全</strong>：支援獨贏、位置、連贏 (Q)、位置 Q、單 T，以及跨場 <strong>2 串 1 至 4 串 1 混合過關（All-Up）</strong>，按香港賽馬會真實彩池每 $10 派彩。</li>
+              <li><strong>狀態與參數 100% 連動</strong>：<strong>🔥 狀態大勇</strong>會直接提升馬匹紙面四維參數與實戰耐力上限；<strong>⚠️ 狀態一般</strong>則明顯偏弱。晨操報告亦與真實能力一致，同時保留真實賽馬約 6% 的冷門爆冷機會！</li>
+              <li><strong>途程與場地策略</strong>：1000m–1200m 短途首重<strong>出閘＋速度</strong>；1600m–2400m 中長途必看<strong>耐力＋爆發</strong>；<strong>跑馬地</strong>彎急路窄，1–4 檔內檔優勢顯著；泥地賽務必留意「✅ 擅跑此場地」標記。</li>
+            </ul>
+          </div>
+
+          <div class="guide-card">
+            <h4>🤡 搞怪娛樂載具：電單車 &amp; F1 方程式跑車！</h4>
+            <ul>
+              <li>於騎師模式簡報面板可自由切換<strong>「🏍️ 電單車」</strong>或<strong>「🏎️ F1 跑車」</strong>，直接駛進沙田／跑馬地草地與全場賽駒同場競技！</li>
+              <li>專屬 3D 第一人稱重機儀表板／F1 Halo 碳纖方向盤、橫向實景與終點影相造型、引擎轟鳴與氮氣／DRS 加速（按 <kbd>Space</kbd> 隨時觸發）。</li>
+              <li><strong>公平規例</strong>：使用電單車或 F1 跑車屬純搞怪娛樂賽，<strong>不會獲得任何策騎費、獎金分成，亦不計入正式騎師勝場</strong>（聯機房內亦然）。</li>
+            </ul>
+          </div>
+
+          <div class="guide-card">
+            <h4>🌐 4 人跨裝置聯機、自動存檔與 3D 回放教學</h4>
+            <ul>
+              <li><strong>4 人實時聯機</strong>：點右上角「🌐 聯機」建立房間並分享 6 位代碼／邀請連結，房主選定「公眾下注」或「騎師策騎」模式及賽馬日；全員按「✅ 我已準備就緒」後開跑，全日 8 場完結後以累計總獎金揭曉總決賽頒獎台！</li>
+              <li><strong>存檔與賽事回放</strong>：系統自動保存進度與結餘；於「💾 存檔/紀錄」可匯出／匯入 <code>.hksave.json</code> 存檔，每場賽後亦可下載 <code>.hkrace.json</code> 賽事檔案並隨時匯入重溫 3D 鏡頭與廣東話旁述！</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-close-guide-2" class="btn-gold">👍 明白，開始暢玩！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 存檔管理、歷史紀錄與生涯戰績彈窗 -->
+  <div id="modal-history" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>💾 遊戲存檔管理與個人紀錄</h3>
+        <button id="btn-close-history" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body" id="history-modal-body"></div>
+      <div class="modal-footer">
+        <button id="btn-reset-save" class="btn-danger-outline">重置所有存檔</button>
+        <button id="btn-close-history-2" class="btn-primary">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 隱藏檔案選取器 (供匯入遊戲存檔檔 & 匯入賽事回放檔使用) -->
+  <input type="file" id="input-import-save" accept=".json,.hksave.json,application/json" class="hidden" />
+  <input type="file" id="input-import-replay" accept=".json,.hkrace.json,application/json" class="hidden" />
+
+  <!-- 第三人稱賽事重播彈窗 -->
+  <div id="modal-replay" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-replay-dialog">
+      <div class="modal-header">
+        <div class="replay-header-left">
+          <span class="replay-live-pill" id="replay-source-pill">● REPLAY</span>
+          <h3 id="replay-modal-title">🎬 第三人稱賽事重播</h3>
+        </div>
+        <div class="replay-header-right">
+          <button type="button" id="btn-replay-voice" class="chip-btn active" title="開啟或關閉重播廣東話現場旁述">🎙️ 旁述開</button>
+          <button type="button" id="btn-replay-download" class="chip-btn" title="下載此場賽事完整回放檔 (.hkrace.json)">💾 下載回放</button>
+          <span class="broadcast-clock" id="replay-clock">0:00.00</span>
+          <button id="btn-close-replay" class="btn-icon">✕</button>
+        </div>
+      </div>
+
+      <div class="replay-commentary-bar">
+        <div class="voice-eq" id="replay-voice-eq" title="廣東話重播旁述發聲中">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="replay-commentary-strip" id="replay-commentary">準備重播賽事...</div>
+      </div>
+
+      <div class="replay-stage-grid">
+        <div class="replay-canvas-wrap">
+          <canvas id="replay-canvas"></canvas>
+        </div>
+        <aside class="replay-leaderboard">
+          <div class="lb-header">
+            <span>即時排名</span>
+            <span class="lb-hint">點選追蹤鏡頭</span>
+          </div>
+          <div class="lb-list" id="replay-lb-list"></div>
+        </aside>
+      </div>
+
+      <div class="replay-controls-deck">
+        <div class="replay-scrubber-row">
+          <span id="replay-time-cur" class="mono-time">0:00.00</span>
+          <input type="range" id="replay-scrubber" min="0" max="1000" value="0" />
+          <span id="replay-time-end" class="mono-time">0:00.00</span>
+        </div>
+
+        <div class="replay-toolbar">
+          <div class="control-group">
+            <button id="btn-replay-restart" class="chip-btn" title="從起步重播">⏮️ 重頭</button>
+            <button id="btn-replay-play" class="btn-gold replay-play-btn">⏸️ 暫停</button>
+            <button id="btn-replay-straight" class="chip-btn" title="直跳最後400米直路衝刺">🔥 最後直路</button>
+          </div>
+
+          <div class="control-group">
+            <span>第三人稱鏡頭：</span>
+            <button id="btn-replay-cam-chase" class="chip-btn active">🐎 背後追隨 3D</button>
+            <button id="btn-replay-cam-side" class="chip-btn">📺 電視橫向全景</button>
+          </div>
+
+          <div class="control-group">
+            <span>焦點：</span>
+            <select id="select-replay-focus" class="voice-select"></select>
+          </div>
+
+          <div class="control-group">
+            <span>慢鏡/倍速：</span>
+            <button class="chip-btn replay-spd-btn" data-rspd="0.25">0.25x</button>
+            <button class="chip-btn replay-spd-btn" data-rspd="0.5">0.5x</button>
+            <button class="chip-btn replay-spd-btn active" data-rspd="1">1x</button>
+            <button class="chip-btn replay-spd-btn" data-rspd="1.5">1.5x</button>
+            <button class="chip-btn replay-spd-btn" data-rspd="2">2x</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 聯機房間建立 / 加入彈窗 (最多 4 人) -->
+  <div id="modal-mp" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-mp-dialog">
+      <div class="modal-header">
+        <h3>🌐 多人聯機模式（最多 4 人同場比拼）</h3>
+        <button id="btn-close-mp" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="mp-field-row">
+          <label for="mp-nickname">你的暱稱</label>
+          <input type="text" id="mp-nickname" maxlength="12" placeholder="輸入你的騎師／馬迷名稱" />
+        </div>
+
+        <div class="mp-two-cols">
+          <!-- 建立房間 (房主) -->
+          <div class="mp-box">
+            <h4>👑 建立房間（成為房主）</h4>
+            <p class="mp-box-desc">由房主選定遊玩模式與賽馬日；第 1 場開跑後將鎖定設定直至全日 8 場完賽，以總獲得獎金分勝負！</p>
+            <div class="mp-sub-field">
+              <span>遊玩模式</span>
+              <div class="mp-mode-pick">
+                <button type="button" class="chip-btn active" id="mp-pick-betting" data-mpmode="betting">🎫 公眾下注比拼</button>
+                <button type="button" class="chip-btn" id="mp-pick-jockey" data-mpmode="jockey">🏇 騎師策騎比拼</button>
+              </div>
+            </div>
+            <div class="mp-sub-field">
+              <span>選定賽馬日 (8場)</span>
+              <select id="mp-create-meeting" class="mp-select">
+                <option value="hkir">🇭🇰 沙田・香港國際賽日 (8場)</option>
+                <option value="champions">🏆 沙田・冠軍賽馬日 (8場)</option>
+                <option value="derby">👑 沙田・打吡及三冠日 (8場)</option>
+                <option value="happyvalley">🌃 跑馬地・一月盃夜賽 (8場)</option>
+                <option value="st_random">🎲 沙田・完全隨機賽日 (8場)</option>
+                <option value="hv_random">🎲 跑馬地・完全隨機夜賽 (8場)</option>
+              </select>
+            </div>
+            <button type="button" id="btn-mp-create" class="btn-gold btn-block">🚀 建立 4 人聯機房間</button>
+          </div>
+
+          <!-- 加入房間 (玩家) -->
+          <div class="mp-box">
+            <h4>🔗 加入好友房間</h4>
+            <p class="mp-box-desc">輸入房主提供的 6 位房間代碼（或直接點開邀請連結），即可連線同場對決！</p>
+            <div class="mp-sub-field">
+              <span>6 位房間代碼</span>
+              <input type="text" id="mp-join-code" maxlength="8" placeholder="例如：HK8K3P" style="text-transform:uppercase;letter-spacing:2px;font-weight:900;font-family:monospace" />
+            </div>
+            <button type="button" id="btn-mp-join" class="btn-primary btn-block" style="margin-top:auto">🔗 立即加入房間</button>
+          </div>
+        </div>
+
+        <div id="mp-modal-status" class="mp-status-bar">準備就緒（採用 WSS 雲端實時通道，支援跨 4G/5G/Wi-Fi 免防火牆秒連）</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全日聯機總決賽頒獎台彈窗 (8 場結束後顯示，並解鎖房主設定) -->
+  <div id="modal-podium" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-mp-dialog">
+      <div class="modal-header">
+        <h3>🏆 賽馬日聯機總決賽・總獎金排行榜</h3>
+        <button id="btn-close-podium" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="podium-banner" id="podium-banner">
+          <div class="podium-trophy">🏆</div>
+          <h4 id="podium-winner-title">賽日總冠軍誕生！</h4>
+          <p id="podium-subtitle" class="muted">本賽日 8 場賽事已全部完結</p>
+        </div>
+
+        <div id="podium-ranking-list" class="podium-list"></div>
+
+        <!-- 房主解鎖重新設定區 -->
+        <div id="podium-host-controls" class="mp-box hidden">
+          <h4>🔓 設定已解鎖！房主可選擇下一賽馬日與模式</h4>
+          <div class="mp-two-cols" style="margin-top:8px">
+            <div class="mp-sub-field">
+              <span>下個賽日遊玩模式</span>
+              <div class="mp-mode-pick">
+                <button type="button" class="chip-btn active" id="podium-mode-betting" data-pmode="betting">🎫 下注比拼</button>
+                <button type="button" class="chip-btn" id="podium-mode-jockey" data-pmode="jockey">🏇 騎師比拼</button>
+              </div>
+            </div>
+            <div class="mp-sub-field">
+              <span>下個賽馬日</span>
+              <select id="podium-next-meeting" class="mp-select">
+                <option value="hkir">🇭🇰 沙田・香港國際賽日</option>
+                <option value="champions">🏆 沙田・冠軍賽馬日</option>
+                <option value="derby">👑 沙田・打吡及三冠日</option>
+                <option value="happyvalley">🌃 跑馬地・一月盃夜賽</option>
+                <option value="st_random">🎲 沙田・完全隨機賽日</option>
+                <option value="hv_random">🎲 跑馬地・完全隨機夜賽</option>
+              </select>
+            </div>
+          </div>
+          <button type="button" id="btn-podium-new-day" class="btn-gold btn-lg btn-block" style="margin-top:10px">🌅 展開全新聯機賽馬日！</button>
+        </div>
+
+        <div id="podium-guest-wait" class="empty-tip hidden">
+          🔓 本賽日已完結，設定已解鎖。正在等待房主選定下一個賽馬日及遊玩模式...
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-podium-leave" class="btn-danger-outline">🚪 離開聯機房間</button>
+        <button id="btn-podium-close-2" class="btn-secondary">檢視最後一場賽果</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 載入 MQTT.js (WSS 跨網絡實時聯機，免 NAT/防火牆阻擋) 與遊戲模組 -->
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';document.head.appendChild(s);"></script>
+  <script src="js/data.js?v=26"></script>
+  <script src="js/audio.js?v=26"></script>
+  <script src="js/commentary.js?v=26"></script>
+  <script src="js/betting.js?v=26"></script>
+  <script src="js/engine.js?v=26"></script>
+  <script src="js/renderer.js?v=26"></script>
+  <script src="js/replay.js?v=26"></script>
+  <script src="js/multiplayer.js?v=26"></script>
+  <script src="js/app.js?v=26"></script>
+</body>
+</html>
