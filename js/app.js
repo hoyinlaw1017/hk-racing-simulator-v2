@@ -2811,6 +2811,7 @@
         events: Array.isArray(rd.events) ? rd.events : [],
         winnerTime: rd.winnerTime || 0,
         engineVersion: rd.engineVersion || 1,
+        physicsRevision: rd.physicsRevision || null,
         marginBasis: rd.marginBasis || 'legacy'
       }
     };

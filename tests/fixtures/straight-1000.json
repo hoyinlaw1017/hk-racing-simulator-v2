@@ -1,0 +1,969 @@
+{
+  "raceNumber": 1,
+  "name": "六福珠寶直路讓賽",
+  "raceClass": "第四班",
+  "classTag": "C4",
+  "prize": 1170000,
+  "venue": {
+    "id": "st_turf",
+    "name": "沙田馬場 (草地)",
+    "shortName": "沙田草地",
+    "surface": "turf",
+    "isNight": false,
+    "distances": [
+      1000,
+      1200,
+      1400,
+      1600,
+      1800,
+      2000,
+      2400
+    ],
+    "straightLength": 430,
+    "turnTightness": 0.3,
+    "desc": "寬闊草地跑道，1000米為經典直路賽，最後直路長達430米，有利後上馬發揮衝刺力。"
+  },
+  "going": {
+    "id": "G",
+    "name": "好地",
+    "speedMod": 1,
+    "staminaMod": 1,
+    "color": "#22c55e"
+  },
+  "distance": 1000,
+  "horses": [
+    {
+      "number": 1,
+      "name": "威爾頓星",
+      "rating": 58,
+      "weight": 133,
+      "draw": 2,
+      "jockey": {
+        "name": "蔡明紹",
+        "eng": "M. Chadwick",
+        "skill": 84,
+        "gateSkill": 87,
+        "whipSkill": 83,
+        "winRate": "8.9%"
+      },
+      "trainer": "廖康銘",
+      "style": {
+        "id": "closer",
+        "name": "後上",
+        "eng": "Closer",
+        "desc": "早中段從容留後養精蓄銳，最後直路爆發排山倒海強橫後勁！",
+        "earlyTarget": 0.884,
+        "midTarget": 0.902,
+        "lateTarget": 1.048,
+        "color": "#a855f7"
+      },
+      "coat": {
+        "name": "棗色",
+        "body": "#6b3a24",
+        "mane": "#1f140e",
+        "highlight": "#8a4f33"
+      },
+      "silk": {
+        "id": "s1_1_9289",
+        "primary": "#e11d48",
+        "secondary": "#fbbf24",
+        "cap": "#e11d48",
+        "pattern": "stars"
+      },
+      "paddock": {
+        "text": "神態平靜，正常發揮（狀態正常：按紙面實力正常出賽）",
+        "bonus": 0,
+        "statMod": 0,
+        "speedMult": 1,
+        "stamMult": 1,
+        "weight": 21,
+        "badge": "➖ 狀態正常",
+        "good": null
+      },
+      "trackwork": "內圈快跳兩段走勢凌厲，最後四百米締速冠絕同組！",
+      "recentForm": [
+        3,
+        7,
+        3,
+        4
+      ],
+      "stats": {
+        "speed": 80,
+        "stamina": 84,
+        "accel": 90,
+        "gate": 79
+      },
+      "surfaceFit": 0.9876100777638253,
+      "goingFit": 0.9992117110241465,
+      "powerScore": 85.46435667001504,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 26,
+      "placeOdds": 8.4,
+      "winProb": 0.03131712412082899,
+      "isFavourite": false,
+      "oddsTrend": 0
+    },
+    {
+      "number": 2,
+      "name": "星運明爵",
+      "rating": 57,
+      "weight": 132,
+      "draw": 8,
+      "jockey": {
+        "name": "艾道拿",
+        "eng": "B. Avdulla",
+        "skill": 86,
+        "gateSkill": 85,
+        "whipSkill": 88,
+        "winRate": "10.6%"
+      },
+      "trainer": "廖康銘",
+      "style": {
+        "id": "front",
+        "name": "放頭",
+        "eng": "Front",
+        "desc": "出閘敏捷搶先領放，靠高速與耐力由頭帶到尾，忌早段過度消耗。",
+        "earlyTarget": 0.962,
+        "midTarget": 0.93,
+        "lateTarget": 0.997,
+        "color": "#ef4444"
+      },
+      "coat": {
+        "name": "深棗色",
+        "body": "#4a2516",
+        "mane": "#170d08",
+        "highlight": "#663621"
+      },
+      "silk": {
+        "id": "s1_2_9848",
+        "primary": "#9333ea",
+        "secondary": "#f472b6",
+        "cap": "#9333ea",
+        "pattern": "solid"
+      },
+      "paddock": {
+        "text": "身強體壯，收身理想（狀態平穩：表現可靠，體力持久）",
+        "bonus": 0.7,
+        "statMod": 1,
+        "speedMult": 1.002,
+        "stamMult": 1.01,
+        "weight": 21,
+        "badge": "👍 狀態平穩",
+        "good": true
+      },
+      "trackwork": "大閘彈出反應極快，試閘全程輕鬆領放首名過終點",
+      "recentForm": [
+        7,
+        6,
+        6,
+        4
+      ],
+      "stats": {
+        "speed": 85,
+        "stamina": 79,
+        "accel": 78,
+        "gate": 90
+      },
+      "surfaceFit": 0.9759728693059755,
+      "goingFit": 0.9948936111647974,
+      "powerScore": 83.7424504753633,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 25,
+      "placeOdds": 8.1,
+      "winProb": 0.02948945691597964,
+      "isFavourite": false,
+      "oddsTrend": -1
+    },
+    {
+      "number": 3,
+      "name": "加州星球",
+      "rating": 57,
+      "weight": 132,
+      "draw": 1,
+      "jockey": {
+        "name": "梁家俊",
+        "eng": "K.C. Leung",
+        "skill": 83,
+        "gateSkill": 84,
+        "whipSkill": 85,
+        "winRate": "8.4%"
+      },
+      "trainer": "沈集成",
+      "style": {
+        "id": "midfield",
+        "name": "中置",
+        "eng": "Midfield",
+        "desc": "留守中游慳力儲氣，入最後直路望空展現強勁中段加速追上！",
+        "earlyTarget": 0.908,
+        "midTarget": 0.91,
+        "lateTarget": 1.029,
+        "color": "#3b82f6"
+      },
+      "coat": {
+        "name": "棗色",
+        "body": "#6b3a24",
+        "mane": "#1f140e",
+        "highlight": "#8a4f33"
+      },
+      "silk": {
+        "id": "s1_3_7660",
+        "primary": "#ea580c",
+        "secondary": "#1e293b",
+        "cap": "#ea580c",
+        "pattern": "chevron"
+      },
+      "paddock": {
+        "text": "身強體壯，收身理想（狀態平穩：表現可靠，體力持久）",
+        "bonus": 0.7,
+        "statMod": 1,
+        "speedMult": 1.002,
+        "stamMult": 1.01,
+        "weight": 21,
+        "badge": "👍 狀態平穩",
+        "good": true
+      },
+      "trackwork": "內圈快跳兩段走勢凌厲，最後四百米締速冠絕同組！",
+      "recentForm": [
+        1,
+        4,
+        5,
+        5
+      ],
+      "stats": {
+        "speed": 83,
+        "stamina": 90,
+        "accel": 88,
+        "gate": 82
+      },
+      "surfaceFit": 1.014502270181715,
+      "goingFit": 0.9932595237299786,
+      "powerScore": 91.59082114378737,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 4.5,
+      "placeOdds": 2.1,
+      "winProb": 0.18147968194935635,
+      "isFavourite": false,
+      "oddsTrend": 0
+    },
+    {
+      "number": 4,
+      "name": "魔術控制",
+      "rating": 56,
+      "weight": 131,
+      "draw": 7,
+      "jockey": {
+        "name": "艾兆禮",
+        "eng": "A. Atzeni",
+        "skill": 87,
+        "gateSkill": 86,
+        "whipSkill": 87,
+        "winRate": "11.2%"
+      },
+      "trainer": "廖康銘",
+      "style": {
+        "id": "midfield",
+        "name": "中置",
+        "eng": "Midfield",
+        "desc": "留守中游慳力儲氣，入最後直路望空展現強勁中段加速追上！",
+        "earlyTarget": 0.908,
+        "midTarget": 0.91,
+        "lateTarget": 1.029,
+        "color": "#3b82f6"
+      },
+      "coat": {
+        "name": "深棗色",
+        "body": "#4a2516",
+        "mane": "#170d08",
+        "highlight": "#663621"
+      },
+      "silk": {
+        "id": "s1_4_3168",
+        "primary": "#b91c1c",
+        "secondary": "#e2e8f0",
+        "cap": "#111827",
+        "pattern": "stars"
+      },
+      "paddock": {
+        "text": "神態平靜，正常發揮（狀態正常：按紙面實力正常出賽）",
+        "bonus": 0,
+        "statMod": 0,
+        "speedMult": 1,
+        "stamMult": 1,
+        "weight": 21,
+        "badge": "➖ 狀態正常",
+        "good": null
+      },
+      "trackwork": "內圈快跳兩段走勢凌厲，最後四百米締速冠絕同組！",
+      "recentForm": [
+        6,
+        9,
+        5,
+        5
+      ],
+      "stats": {
+        "speed": 81,
+        "stamina": 84,
+        "accel": 84,
+        "gate": 83
+      },
+      "surfaceFit": 0.9694728243452583,
+      "goingFit": 0.9951846958368138,
+      "powerScore": 82.81036515545998,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 37,
+      "placeOdds": 12,
+      "winProb": 0.02213554696802568,
+      "isFavourite": false,
+      "oddsTrend": 0
+    },
+    {
+      "number": 5,
+      "name": "金鑽貴人",
+      "rating": 55,
+      "weight": 130,
+      "draw": 12,
+      "jockey": {
+        "name": "麥道朗",
+        "eng": "J. McDonald",
+        "skill": 94,
+        "gateSkill": 91,
+        "whipSkill": 95,
+        "winRate": "19.2%"
+      },
+      "trainer": "姚本輝",
+      "style": {
+        "id": "stalker",
+        "name": "前置",
+        "eng": "Stalker",
+        "desc": "緊守二至四位遮擋伺機，攻守兼備，全途程表現穩健。",
+        "earlyTarget": 0.94,
+        "midTarget": 0.922,
+        "lateTarget": 1.015,
+        "color": "#f59e0b"
+      },
+      "coat": {
+        "name": "灰色",
+        "body": "#9ca3af",
+        "mane": "#4b5563",
+        "highlight": "#d1d5db"
+      },
+      "silk": {
+        "id": "s1_5_3839",
+        "primary": "#0d9488",
+        "secondary": "#f8fafc",
+        "cap": "#0d9488",
+        "pattern": "stripes"
+      },
+      "paddock": {
+        "text": "步頭爽朗，神態集中（狀態上揚：實戰發揮與體力儲備俱佳）",
+        "bonus": 1.8,
+        "statMod": 3,
+        "speedMult": 1.005,
+        "stamMult": 1.05,
+        "weight": 20,
+        "badge": "✨ 狀態不俗",
+        "good": true
+      },
+      "trackwork": "草地快操步幅開揚，直路一推即有反應，狀態已臻水準",
+      "recentForm": [
+        1,
+        1,
+        4,
+        1
+      ],
+      "stats": {
+        "speed": 88,
+        "stamina": 84,
+        "accel": 86,
+        "gate": 90
+      },
+      "surfaceFit": 1.0081856435183474,
+      "goingFit": 1.0083427288010653,
+      "powerScore": 94.90098451508213,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 3.9,
+      "placeOdds": 1.9,
+      "winProb": 0.24630380190144605,
+      "isFavourite": true,
+      "oddsTrend": 1
+    },
+    {
+      "number": 6,
+      "name": "賢者無敵",
+      "rating": 58,
+      "weight": 133,
+      "draw": 5,
+      "jockey": {
+        "name": "何澤堯",
+        "eng": "C.Y. Ho",
+        "skill": 90,
+        "gateSkill": 89,
+        "whipSkill": 91,
+        "winRate": "13.9%"
+      },
+      "trainer": "姚本輝",
+      "style": {
+        "id": "midfield",
+        "name": "中置",
+        "eng": "Midfield",
+        "desc": "留守中游慳力儲氣，入最後直路望空展現強勁中段加速追上！",
+        "earlyTarget": 0.908,
+        "midTarget": 0.91,
+        "lateTarget": 1.029,
+        "color": "#3b82f6"
+      },
+      "coat": {
+        "name": "栗色",
+        "body": "#9a4c25",
+        "mane": "#6d3113",
+        "highlight": "#bd6537"
+      },
+      "silk": {
+        "id": "s1_6_166",
+        "primary": "#16a34a",
+        "secondary": "#fde047",
+        "cap": "#16a34a",
+        "pattern": "sash"
+      },
+      "paddock": {
+        "text": "神態平靜，正常發揮（狀態正常：按紙面實力正常出賽）",
+        "bonus": 0,
+        "statMod": 0,
+        "speedMult": 1,
+        "stamMult": 1,
+        "weight": 21,
+        "badge": "➖ 狀態正常",
+        "good": null
+      },
+      "trackwork": "內圈快跳兩段走勢凌厲，最後四百米締速冠絕同組！",
+      "recentForm": [
+        5,
+        4,
+        2,
+        3
+      ],
+      "stats": {
+        "speed": 86,
+        "stamina": 86,
+        "accel": 91,
+        "gate": 84
+      },
+      "surfaceFit": 0.9737025806275219,
+      "goingFit": 0.9907571872110701,
+      "powerScore": 87.20089691987343,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 9.7,
+      "placeOdds": 3.6,
+      "winProb": 0.08478047271307022,
+      "isFavourite": false,
+      "oddsTrend": 0
+    },
+    {
+      "number": 7,
+      "name": "雄心威龍",
+      "rating": 43,
+      "weight": 119,
+      "draw": 3,
+      "jockey": {
+        "name": "布文",
+        "eng": "H. Bowman",
+        "skill": 92,
+        "gateSkill": 88,
+        "whipSkill": 93,
+        "winRate": "16.8%"
+      },
+      "trainer": "羅富全",
+      "style": {
+        "id": "closer",
+        "name": "後上",
+        "eng": "Closer",
+        "desc": "早中段從容留後養精蓄銳，最後直路爆發排山倒海強橫後勁！",
+        "earlyTarget": 0.884,
+        "midTarget": 0.902,
+        "lateTarget": 1.048,
+        "color": "#a855f7"
+      },
+      "coat": {
+        "name": "棗色",
+        "body": "#6b3a24",
+        "mane": "#1f140e",
+        "highlight": "#8a4f33"
+      },
+      "silk": {
+        "id": "s1_7_3823",
+        "primary": "#2563eb",
+        "secondary": "#ffffff",
+        "cap": "#2563eb",
+        "pattern": "stars"
+      },
+      "paddock": {
+        "text": "身強體壯，收身理想（狀態平穩：表現可靠，體力持久）",
+        "bonus": 0.7,
+        "statMod": 1,
+        "speedMult": 1.002,
+        "stamMult": 1.01,
+        "weight": 21,
+        "badge": "👍 狀態平穩",
+        "good": true
+      },
+      "trackwork": "晨課走勢暢順，慢踱與快跳配合得宜，保持體力迎戰今仗",
+      "recentForm": [
+        4,
+        5,
+        7,
+        3
+      ],
+      "stats": {
+        "speed": 73,
+        "stamina": 80,
+        "accel": 82,
+        "gate": 72
+      },
+      "surfaceFit": 1.0124690094263373,
+      "goingFit": 0.9916258165849353,
+      "powerScore": 86.53823094108412,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 19,
+      "placeOdds": 6.3,
+      "winProb": 0.04314823985328388,
+      "isFavourite": false,
+      "oddsTrend": 0
+    },
+    {
+      "number": 8,
+      "name": "好爸爸威",
+      "rating": 45,
+      "weight": 119,
+      "draw": 9,
+      "jockey": {
+        "name": "周俊樂",
+        "eng": "C.L. Chau",
+        "skill": 82,
+        "gateSkill": 83,
+        "whipSkill": 82,
+        "winRate": "8.1%",
+        "claim": 2
+      },
+      "trainer": "呂健威",
+      "style": {
+        "id": "closer",
+        "name": "後上",
+        "eng": "Closer",
+        "desc": "早中段從容留後養精蓄銳，最後直路爆發排山倒海強橫後勁！",
+        "earlyTarget": 0.884,
+        "midTarget": 0.902,
+        "lateTarget": 1.048,
+        "color": "#a855f7"
+      },
+      "coat": {
+        "name": "栗色",
+        "body": "#9a4c25",
+        "mane": "#6d3113",
+        "highlight": "#bd6537"
+      },
+      "silk": {
+        "id": "s1_8_8322",
+        "primary": "#0891b2",
+        "secondary": "#fef08a",
+        "cap": "#0891b2",
+        "pattern": "halves"
+      },
+      "paddock": {
+        "text": "神態平靜，正常發揮（狀態正常：按紙面實力正常出賽）",
+        "bonus": 0,
+        "statMod": 0,
+        "speedMult": 1,
+        "stamMult": 1,
+        "weight": 21,
+        "badge": "➖ 狀態正常",
+        "good": null
+      },
+      "trackwork": "晨課走勢暢順，慢踱與快跳配合得宜，保持體力迎戰今仗",
+      "recentForm": [
+        6,
+        8,
+        9,
+        9
+      ],
+      "stats": {
+        "speed": 71,
+        "stamina": 76,
+        "accel": 80,
+        "gate": 68
+      },
+      "surfaceFit": 1.0206838513870975,
+      "goingFit": 0.9934097407490095,
+      "powerScore": 82.32617173388492,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 26,
+      "placeOdds": 8.4,
+      "winProb": 0.03162892914130592,
+      "isFavourite": false,
+      "oddsTrend": 0
+    },
+    {
+      "number": 9,
+      "name": "幸運有您",
+      "rating": 44,
+      "weight": 120,
+      "draw": 11,
+      "jockey": {
+        "name": "班德禮",
+        "eng": "H. Bentley",
+        "skill": 85,
+        "gateSkill": 83,
+        "whipSkill": 86,
+        "winRate": "9.5%"
+      },
+      "trainer": "大衛希斯",
+      "style": {
+        "id": "front",
+        "name": "放頭",
+        "eng": "Front",
+        "desc": "出閘敏捷搶先領放，靠高速與耐力由頭帶到尾，忌早段過度消耗。",
+        "earlyTarget": 0.962,
+        "midTarget": 0.93,
+        "lateTarget": 0.997,
+        "color": "#ef4444"
+      },
+      "coat": {
+        "name": "棗色",
+        "body": "#6b3a24",
+        "mane": "#1f140e",
+        "highlight": "#8a4f33"
+      },
+      "silk": {
+        "id": "s1_9_7000",
+        "primary": "#4f46e5",
+        "secondary": "#38bdf8",
+        "cap": "#4f46e5",
+        "pattern": "solid"
+      },
+      "paddock": {
+        "text": "神采飛揚，毛色立立令（頂峰狀態：四維能力及實戰耐力全面提升！）",
+        "bonus": 3.2,
+        "statMod": 5,
+        "speedMult": 1.01,
+        "stamMult": 1.09,
+        "weight": 15,
+        "badge": "🔥 狀態大勇",
+        "good": true
+      },
+      "trackwork": "大閘彈出反應極快，試閘全程輕鬆領放首名過終點",
+      "recentForm": [
+        1,
+        3,
+        4,
+        2
+      ],
+      "stats": {
+        "speed": 77,
+        "stamina": 73,
+        "accel": 73,
+        "gate": 85
+      },
+      "surfaceFit": 1.003471791778432,
+      "goingFit": 1.0051688044301519,
+      "powerScore": 87.52747990689117,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 14,
+      "placeOdds": 4.9,
+      "winProb": 0.057806411176423524,
+      "isFavourite": false,
+      "oddsTrend": 0
+    },
+    {
+      "number": 10,
+      "name": "中華盛世",
+      "rating": 41,
+      "weight": 117,
+      "draw": 10,
+      "jockey": {
+        "name": "潘頓",
+        "eng": "Z. Purton",
+        "skill": 95,
+        "gateSkill": 92,
+        "whipSkill": 96,
+        "winRate": "21.4%"
+      },
+      "trainer": "告東尼",
+      "style": {
+        "id": "stalker",
+        "name": "前置",
+        "eng": "Stalker",
+        "desc": "緊守二至四位遮擋伺機，攻守兼備，全途程表現穩健。",
+        "earlyTarget": 0.94,
+        "midTarget": 0.922,
+        "lateTarget": 1.015,
+        "color": "#f59e0b"
+      },
+      "coat": {
+        "name": "黑棗色",
+        "body": "#2c1e1a",
+        "mane": "#0f0a09",
+        "highlight": "#45322c"
+      },
+      "silk": {
+        "id": "s1_10_1850",
+        "primary": "#db2777",
+        "secondary": "#ffffff",
+        "cap": "#db2777",
+        "pattern": "chevron"
+      },
+      "paddock": {
+        "text": "神采飛揚，毛色立立令（頂峰狀態：四維能力及實戰耐力全面提升！）",
+        "bonus": 3.2,
+        "statMod": 5,
+        "speedMult": 1.01,
+        "stamMult": 1.09,
+        "weight": 15,
+        "badge": "🔥 狀態大勇",
+        "good": true
+      },
+      "trackwork": "草地拍跳力壓廄侶，鞍上人全程按韁，神態勇銳餘勢未了",
+      "recentForm": [
+        6,
+        6,
+        5,
+        4
+      ],
+      "stats": {
+        "speed": 75,
+        "stamina": 74,
+        "accel": 76,
+        "gate": 82
+      },
+      "surfaceFit": 1.004618756937638,
+      "goingFit": 0.9969210768952148,
+      "powerScore": 88.89423696776215,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 9.1,
+      "placeOdds": 3.4,
+      "winProb": 0.09064684426724127,
+      "isFavourite": false,
+      "oddsTrend": 0
+    },
+    {
+      "number": 11,
+      "name": "緊張大師",
+      "rating": 46,
+      "weight": 122,
+      "draw": 4,
+      "jockey": {
+        "name": "希威森",
+        "eng": "L. Hewitson",
+        "skill": 84,
+        "gateSkill": 85,
+        "whipSkill": 84,
+        "winRate": "9.1%"
+      },
+      "trainer": "蔡約翰",
+      "style": {
+        "id": "stalker",
+        "name": "前置",
+        "eng": "Stalker",
+        "desc": "緊守二至四位遮擋伺機，攻守兼備，全途程表現穩健。",
+        "earlyTarget": 0.94,
+        "midTarget": 0.922,
+        "lateTarget": 1.015,
+        "color": "#f59e0b"
+      },
+      "coat": {
+        "name": "灰色",
+        "body": "#9ca3af",
+        "mane": "#4b5563",
+        "highlight": "#d1d5db"
+      },
+      "silk": {
+        "id": "s1_11_7525",
+        "primary": "#15803d",
+        "secondary": "#fb923c",
+        "cap": "#fb923c",
+        "pattern": "sash"
+      },
+      "paddock": {
+        "text": "神采飛揚，毛色立立令（頂峰狀態：四維能力及實戰耐力全面提升！）",
+        "bonus": 3.2,
+        "statMod": 5,
+        "speedMult": 1.01,
+        "stamMult": 1.09,
+        "weight": 15,
+        "badge": "🔥 狀態大勇",
+        "good": true
+      },
+      "trackwork": "草地拍跳力壓廄侶，鞍上人全程按韁，神態勇銳餘勢未了",
+      "recentForm": [
+        2,
+        2,
+        2,
+        4
+      ],
+      "stats": {
+        "speed": 82,
+        "stamina": 80,
+        "accel": 80,
+        "gate": 82
+      },
+      "surfaceFit": 1.0032785110370295,
+      "goingFit": 0.9906047628494647,
+      "powerScore": 91.5205583486775,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 6.4,
+      "placeOdds": 2.6,
+      "winProb": 0.1132935514712173,
+      "isFavourite": false,
+      "oddsTrend": -1
+    },
+    {
+      "number": 12,
+      "name": "得勝威龍",
+      "rating": 53,
+      "weight": 128,
+      "draw": 6,
+      "jockey": {
+        "name": "巴度",
+        "eng": "A. Badel",
+        "skill": 85,
+        "gateSkill": 86,
+        "whipSkill": 84,
+        "winRate": "9.8%"
+      },
+      "trainer": "廖康銘",
+      "style": {
+        "id": "front",
+        "name": "放頭",
+        "eng": "Front",
+        "desc": "出閘敏捷搶先領放，靠高速與耐力由頭帶到尾，忌早段過度消耗。",
+        "earlyTarget": 0.962,
+        "midTarget": 0.93,
+        "lateTarget": 0.997,
+        "color": "#ef4444"
+      },
+      "coat": {
+        "name": "深栗色",
+        "body": "#7c3318",
+        "mane": "#4d1e0d",
+        "highlight": "#9e4726"
+      },
+      "silk": {
+        "id": "s1_12_3295",
+        "primary": "#ca8a04",
+        "secondary": "#111827",
+        "cap": "#ca8a04",
+        "pattern": "chevron"
+      },
+      "paddock": {
+        "text": "身強體壯，收身理想（狀態平穩：表現可靠，體力持久）",
+        "bonus": 0.7,
+        "statMod": 1,
+        "speedMult": 1.002,
+        "stamMult": 1.01,
+        "weight": 21,
+        "badge": "👍 狀態平穩",
+        "good": true
+      },
+      "trackwork": "大閘彈出反應極快，試閘全程輕鬆領放首名過終點",
+      "recentForm": [
+        7,
+        4,
+        3,
+        5
+      ],
+      "stats": {
+        "speed": 82,
+        "stamina": 82,
+        "accel": 81,
+        "gate": 92
+      },
+      "surfaceFit": 1.0012237383549336,
+      "goingFit": 0.990845159355846,
+      "powerScore": 87.92804805312073,
+      "isOverseas": false,
+      "overseasCountry": null,
+      "overseasAdapt": null,
+      "overseasFit": 1,
+      "overseasStamMult": 1,
+      "overseasAdaptLabel": null,
+      "overseasBuyoutCost": 0,
+      "winOdds": 10,
+      "placeOdds": 3.7,
+      "winProb": 0.0679699395218212,
+      "isFavourite": false,
+      "oddsTrend": -1
+    }
+  ],
+  "tipsterPicks": [
+    5,
+    3,
+    11,
+    10
+  ],
+  "postTime": "12:25",
+  "status": "pending"
+}
