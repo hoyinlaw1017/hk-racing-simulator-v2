@@ -217,7 +217,7 @@
                     <th style="min-width:110px">練馬師</th>
                     <th style="min-width:125px">固定主戰騎師</th>
                     <th style="min-width:210px">擅跑途程</th>
-                    <th style="width:54px">刪</th>
+                    <th style="min-width:230px">永久能力／服役狀態</th>
                   </tr>
                 </thead>
                 <tbody id="ov-tbody"></tbody>
@@ -230,7 +230,7 @@
         <div id="subpanel-local" class="subpanel hidden">
           <div class="card">
             <div class="card-head">
-              <h3>🐎 本地香港馬匹庫管理（至少需保留 12 匹）</h3>
+              <h3>🐎 本地永久馬匹庫（至少12匹服役，退役保留ID）</h3>
               <div class="head-actions">
                 <button type="button" id="btn-save-local" class="btn-gold btn-sm">💾 儲存本地馬匹庫</button>
                 <button type="button" id="btn-reset-local" class="btn-secondary btn-sm">↩️ 還原預設本地馬</button>
@@ -243,6 +243,7 @@
               <input type="text" id="local-filter-q" placeholder="🔍 搜尋本地馬名..." style="margin-left:auto" />
             </div>
 
+            <p class="muted">能力為遊戲基礎值，臨場狀態另計。修改後儲存草稿，再一次過發布。初始評分為模擬值，非真實馬會評分。</p>
             <div id="local-horses-grid" class="local-horses-grid"></div>
           </div>
         </div>
@@ -504,7 +505,7 @@
   </div>
 
   <script src="js/firebase-cloud.js?v=3.0-preview1"></script>
-  <script src="js/data.js?v=3.0-preview1"></script>
-  <script src="js/admin.js?v=3.0-preview1"></script>
+  <script src="js/data.js?v=3.1-catalog1"></script>
+  <script src="js/admin.js?v=3.1-catalog1"></script>
 </body>
 </html>

@@ -470,8 +470,9 @@ const HKData = (() => {
     const todayUsed = usedTodaySet || new Set();
     const recentSet = new Set(recentOverseasQueue);
 
-    const availableToday = OVERSEAS_RAIDER_POOL.filter(x => !todayUsed.has(x.name));
-    const pool = availableToday.length >= count ? availableToday : OVERSEAS_RAIDER_POOL;
+    const active=OVERSEAS_RAIDER_POOL.filter(x=>x.profile?.active!==false);
+    const availableToday=active.filter(x=>!todayUsed.has(x.name));
+    const pool=availableToday.length>=count?availableToday:active;
 
     const tier1 = shuffle(pool.filter(x => x.dist.includes(distCat) && !recentSet.has(x.name)));
     const tier2 = shuffle(pool.filter(x => !x.dist.includes(distCat) && !recentSet.has(x.name)));
@@ -673,7 +674,7 @@ const HKData = (() => {
 
     // 參賽馬匹數量：跑馬地 8-10 匹，沙田 10-12 匹
     const numHorses = venue.id === 'hv_turf' ? randInt(8, 10) : randInt(10, 12);
-    const names = shuffle(HORSE_NAMES).slice(0, numHorses);
+    // Local field is selected after assigning overseas slots.
     const jockeys = shuffle(JOCKEYS).slice(0, numHorses);
     const draws = shuffle(Array.from({ length: numHorses }, (_, i) => i + 1));
     const palettes = shuffle(SILK_PALETTES);
@@ -694,21 +695,20 @@ const HKData = (() => {
       });
     }
 
+    const localSelections=selectLocalHorses(numHorses-overseasSlotMap.size,raceClassObj,distance,meetingContext);
+    let localIdx=0;
     const horses = [];
 
     for (let i = 0; i < numHorses; i++) {
       const num = i + 1;
       const ovSpec = overseasSlotMap.get(i) || null;
       const isOverseas = Boolean(ovSpec);
-      let rating = randInt(raceClassObj.minRating, raceClassObj.maxRating);
-      if (isOverseas) {
-        // 外隊馬匹通常具備世界級頂尖評分
-        rating = Math.min(138, Math.max(raceClassObj.minRating + 6, randInt(raceClassObj.minRating + 6, raceClassObj.maxRating + 3)));
-      }
-      const jockey = isOverseas ? { ...ovSpec.jockey } : jockeys[i];
-      const trainer = isOverseas ? ovSpec.trainer : pick(TRAINERS);
-      const style = balancedStyles[i];
-      const coat = pick(COAT_COLORS);
+      const permanent=isOverseas?(ovSpec.profile||makeHorseProfile(ovSpec.name,true)):localSelections[localIdx++];
+      const rating=permanent.rating;
+      const jockey=isOverseas?{...ovSpec.jockey}:jockeys[i];
+      const trainer=isOverseas?ovSpec.trainer:permanent.trainer;
+      const style=RUNNING_STYLES.find(s=>s.id===permanent.styleId)||balancedStyles[i];
+      const coat=COAT_COLORS[horseHash(permanent.horseId)%COAT_COLORS.length];
       // 外隊馬匹沙圈大多顯現強豪風範（不洩露隱藏場地水土適應結果）
       const paddock = isOverseas
         ? pick(PADDOCK_NOTES.slice(0, 5))
@@ -722,28 +722,17 @@ const HKData = (() => {
       };
 
       // 根據評分計算負磅 (115 - 135 磅)，評分越高負磅越重，減磅見習騎師扣減；國際一級賽採平磅制 (約 126 磅)
-      const ratingNorm = Math.min(1.15, (rating - raceClassObj.minRating) / Math.max(1, raceClassObj.maxRating - raceClassObj.minRating));
+      const ratingNorm=Math.max(0,Math.min(1.15,(rating-raceClassObj.minRating)/Math.max(1,raceClassObj.maxRating-raceClassObj.minRating)));
       let weight = isG1Race ? 126 : Math.round(116 + ratingNorm * 19);
       if (!isOverseas && jockey.claim) weight = Math.max(113, weight - jockey.claim);
 
-      // 統一馬匹能力模型：外隊強豪具備顯著較高的紙面數值 (+3.8~+6.0)，經 1000 場模擬校準令本地名駒 (~56%) 與外隊 (~44%) 分庭抗禮！
-      const overseasPowerBoost = isOverseas ? rand(3.8, 6.0) : 0;
-      const baseAbility = 69 + Math.min(1, ratingNorm) * 15 + overseasPowerBoost + rand(-2.8, 2.8);
-      const pMod = paddock.statMod || 0;
-      const statCap = isOverseas ? 99 : 98;
-      const statMin = isOverseas ? 76 : 60;
-      const speed = Math.round(Math.min(statCap, Math.max(statMin,
-        baseAbility + pMod + (style.id === 'front' ? 3 : style.id === 'stalker' ? 2 : style.id === 'closer' ? -1 : 0) + rand(-2.5, 2.5)
-      )));
-      const stamina = Math.round(Math.min(statCap, Math.max(statMin,
-        baseAbility + pMod + (distance >= 1600 ? 2 : 0) + (style.id === 'closer' ? 4 : style.id === 'midfield' ? 3 : style.id === 'stalker' ? 1 : -1) + rand(-2.5, 2.5)
-      )));
-      const accel = Math.round(Math.min(statCap, Math.max(statMin,
-        baseAbility + pMod + (style.id === 'closer' ? 7 : style.id === 'midfield' ? 4 : style.id === 'stalker' ? 1 : -2) + rand(-2.5, 2.5)
-      )));
-      const gate = Math.round(Math.min(statCap, Math.max(isOverseas ? 70 : 58,
-        (jockey.gateSkill * 0.35 + baseAbility * 0.65) + pMod * 0.6 + (style.id === 'front' ? 7 : style.id === 'stalker' ? 3 : style.id === 'closer' ? -6 : -2) + rand(-2.5, 2.5)
-      )));
+      // Base attributes persist; race-day form, trip and jockey affect effective attributes.
+      const pMod=paddock.statMod||0,statCap=isOverseas?99:98;
+      const effective=(n,min)=>Math.round(Math.min(statCap,Math.max(min,n)));
+      const speed=effective(permanent.stats.speed+pMod,isOverseas?70:58);
+      const stamina=effective(permanent.stats.stamina+pMod+(distance>=1600?2:0),isOverseas?70:58);
+      const accel=effective(permanent.stats.accel+pMod,isOverseas?70:58);
+      const gate=effective(permanent.stats.gate+(jockey.gateSkill-88)*.35+pMod*.6,isOverseas?70:58);
       const trackwork = isOverseas
         ? pick(OVERSEAS_TRACKWORK_NOTES)
         : buildConsistentTrackwork({ speed, stamina, accel, gate }, style, paddock);
@@ -779,7 +768,7 @@ const HKData = (() => {
         // 買起外隊策騎權費用：$18,000 ~ $36,000（依外隊評分與聲勢計算）
         overseasBuyoutCost = Math.round(Math.max(18000, Math.min(36000, 16000 + (rating - 110) * 750)) / 1000) * 1000;
       } else {
-        const prefSurface = Math.random() < 0.78 ? venue.surface : (venue.surface === 'turf' ? 'dirt' : 'turf');
+        const prefSurface=permanent.surface;
         surfaceFit = prefSurface === venue.surface ? rand(1.00, 1.022) : rand(0.968, 0.988);
         goingFit = rand(0.988, 1.012);
       }
@@ -809,7 +798,8 @@ const HKData = (() => {
 
       horses.push({
         number: num,
-        name: isOverseas ? ovSpec.name : names[i],
+        name:isOverseas?ovSpec.name:permanent.name,
+        horseId:permanent.horseId,baseStats:{...permanent.stats},age:permanent.age,preferredDistance:permanent.preferredDistance,
         rating,
         weight,
         draw,
@@ -902,7 +892,7 @@ const HKData = (() => {
       dirt: pick(GOINGS.dirt)
     };
     const specs = tpl.isRandom ? buildRandomMeetingSpecs(tpl.randomType) : tpl.races;
-    const meetingContext = { usedOverseasNames: new Set() };
+    const meetingContext={usedOverseasNames:new Set(),usedLocalIds:new Set()};
     const races = specs.map((spec, idx) => generateRace(idx + 1, spec.venueId, spec, sharedGoings, meetingContext));
     return {
       meetingNumber,
@@ -1021,6 +1011,42 @@ const HKData = (() => {
     dist: Array.isArray(r.dist) ? [...r.dist] : ['mile', 'middle']
   }));
 
+  // Compact versioned career profiles. Initial ratings are fictional game values.
+  function horseHash(s){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0;}
+  function makeHorseProfile(name,overseas=false){
+    const horseId=(overseas?'ov-':'hk-')+horseHash(name.normalize('NFC')).toString(16).padStart(8,'0');
+    let seed=horseHash(horseId)||1;
+    const r=(a,b)=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return a+Math.floor((seed>>>0)/4294967296*(b-a+1));};
+    const idx=DEFAULT_HORSE_NAMES.indexOf(name);
+    const tier=idx>=0?Math.min(5,Math.floor(Math.max(0,idx-4)/12)):r(0,5);
+    const [lo,hi]=overseas?[112,135]:[[108,134],[85,109],[75,95],[60,80],[40,60],[15,40]][tier];
+    const rating=r(lo,hi),styleId=RUNNING_STYLES[r(0,3)].id;
+    const base=69+(rating-lo)/(hi-lo)*15+(overseas?5:0)+r(-2,2);
+    const clamp=n=>Math.max(overseas?70:58,Math.min(overseas?99:98,Math.round(n)));
+    return {horseId,rating,age:r(3,7),active:true,styleId,surface:overseas||r(0,99)<78?'turf':'dirt',
+      preferredDistance:['sprint','mile','middle','stay'][r(0,3)],
+      stats:{speed:clamp(base+(styleId==='front'?3:styleId==='stalker'?2:styleId==='closer'?-1:0)+r(-2,2)),
+      stamina:clamp(base+(styleId==='closer'?4:styleId==='midfield'?3:styleId==='stalker'?1:-1)+r(-2,2)),
+      accel:clamp(base+(styleId==='closer'?7:styleId==='midfield'?4:styleId==='stalker'?1:-2)+r(-2,2)),
+      gate:clamp(base+(styleId==='front'?7:styleId==='stalker'?3:styleId==='closer'?-6:-2)+r(-2,2))}};
+  }
+  function createLocalHorse(name){const p=makeHorseProfile(name);return {name,trainer:TRAINERS[horseHash(p.horseId)%TRAINERS.length],...p};}
+  let localCatalog=DEFAULT_HORSE_NAMES.map(createLocalHorse);
+  const getLocalCatalog=()=>_clone(localCatalog);
+  function localFromNames(names,prev=[]){return names.map(n=>{const name=String(n).trim();return _clone(prev.find(h=>h.name===name)||createLocalHorse(name));});}
+  function checkProfile(h,ov=false){
+    check(h&&str(h.horseId,80)&&/^[a-zA-Z0-9_-]+$/.test(h.horseId)&&h.horseId.startsWith(ov?'ov-':'hk-')&&Number.isInteger(h.rating)&&num(h.rating,0,150)&&Number.isInteger(h.age)&&num(h.age,2,30)&&typeof h.active==='boolean'&&RUNNING_STYLES.some(s=>s.id===h.styleId)&&['turf','dirt'].includes(h.surface)&&['sprint','mile','middle','stay'].includes(h.preferredDistance)&&h.stats&&['speed','stamina','accel','gate'].every(k=>Number.isInteger(h.stats[k])&&num(h.stats[k],40,99)),'永久馬匹資料不合法');
+  }
+  function getOverseasCatalog(){return OVERSEAS_RAIDER_POOL.map(r=>({name:r.name,cc:r.country?.code||'JPN',trainer:r.trainer,jockeyName:r.jockey?.name,jockeyEng:r.jockey?.eng,jockeySkill:r.jockey?.skill,jockeyWinRate:r.jockey?.winRate,dist:[...r.dist],profile:_clone(r.profile||makeHorseProfile(r.name,true))}));}
+  function selectLocalHorses(count,cls,distance,ctx){
+    const used=ctx?.usedLocalIds||new Set(),gap=h=>Math.max(cls.minRating-h.rating,h.rating-cls.maxRating,0);
+    const order=shuffle(localCatalog.filter(h=>h.active)).sort((a,b)=>gap(a)-gap(b)||Number(used.has(a.horseId))-Number(used.has(b.horseId))||Number(b.preferredDistance===getDistCategory(distance))-Number(a.preferredDistance===getDistCategory(distance)));
+    const selected=order.slice(0,count);
+    if(selected.length&&!selected.some(h=>h.styleId==='front')){const front=order.find(h=>h.styleId==='front'&&gap(h)<=gap(selected[selected.length-1]));if(front)selected[selected.length-1]=front;}
+    for(const h of selected)used.add(h.horseId);
+    return shuffle(selected);
+  }
+
   function hydrateOverseasEntry(raw) {
     if (!raw || !raw.name) return null;
     const cc = (raw.cc && OVERSEAS_COUNTRIES[raw.cc]) ? raw.cc : (raw.country && raw.country.code && OVERSEAS_COUNTRIES[raw.country.code] ? raw.country.code : 'JPN');
@@ -1057,7 +1083,8 @@ const HKData = (() => {
       country,
       trainer: String(raw.trainer || '海外名宿').trim(),
       jockey: jockeyObj,
-      dist: dist.length > 0 ? dist : ['mile', 'middle']
+      dist: dist.length > 0 ? dist : ['mile', 'middle'],
+      profile:_clone(raw.profile||makeHorseProfile(String(raw.name).trim(),true))
     };
   }
 
@@ -1069,10 +1096,13 @@ const HKData = (() => {
         MEETING_TEMPLATES.splice(0, MEETING_TEMPLATES.length, ..._clone(validTpls));
       }
     }
-    if (Array.isArray(cfg.horseNames) && cfg.horseNames.length >= 12) {
+    if(Array.isArray(cfg.localHorses)){
+      localCatalog=_clone(cfg.localHorses);HORSE_NAMES.splice(0,HORSE_NAMES.length,...localCatalog.filter(h=>h.active).map(h=>h.name));
+    }else if (Array.isArray(cfg.horseNames) && cfg.horseNames.length >= 12) {
       const cleanNames = Array.from(new Set(cfg.horseNames.map(n => String(n || '').trim()).filter(Boolean)));
       if (cleanNames.length >= 12) {
-        HORSE_NAMES.splice(0, HORSE_NAMES.length, ...cleanNames);
+        localCatalog=localFromNames(cleanNames,localCatalog).map(h=>({...h,active:true}));
+        HORSE_NAMES.splice(0,HORSE_NAMES.length,...cleanNames);
       }
     }
     if (Array.isArray(cfg.overseasRaiders) && cfg.overseasRaiders.length > 0) {
@@ -1085,13 +1115,9 @@ const HKData = (() => {
   }
 
   function getDefaultAdminConfig() {
-    return {meetingTemplates:_clone(DEFAULT_MEETING_TEMPLATES),horseNames:[...DEFAULT_HORSE_NAMES],overseasRaiders:_clone(DEFAULT_OVERSEAS_RAIDER_POOL)};
+    return {meetingTemplates:_clone(DEFAULT_MEETING_TEMPLATES),horseNames:[...DEFAULT_HORSE_NAMES],localHorses:DEFAULT_HORSE_NAMES.map(createLocalHorse),overseasRaiders:_clone(DEFAULT_OVERSEAS_RAIDER_POOL)};
   }
-  function currentConfig(){
-    return {meetingTemplates:_clone(MEETING_TEMPLATES),horseNames:[...HORSE_NAMES],
-      overseasRaiders:OVERSEAS_RAIDER_POOL.map(r=>({name:r.name,cc:r.country?.code||'JPN',trainer:r.trainer,
-        jockeyName:r.jockey?.name,jockeyEng:r.jockey?.eng,jockeySkill:r.jockey?.skill,jockeyWinRate:r.jockey?.winRate,dist:[...r.dist]}))};
-  }
+  function currentConfig(){return {meetingTemplates:_clone(MEETING_TEMPLATES),horseNames:[...HORSE_NAMES],localHorses:getLocalCatalog(),overseasRaiders:getOverseasCatalog()};}
   const str=(v,n=200)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
   const num=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b;
   const unique=a=>new Set(a).size===a.length;
@@ -1111,6 +1137,15 @@ const HKData = (() => {
     }
     check(Array.isArray(n)&&n.length>=12&&n.length<=1000&&n.every(x=>str(x,80))&&unique(n.map(x=>x.trim())),'至少12個不同本地馬名');
     check(Array.isArray(o)&&o.length>=1&&o.length<=1000&&o.every(x=>x&&str(x.name,80)&&Array.isArray(x.dist)&&x.dist.length>0&&x.dist.every(d=>['sprint','mile','middle','stay'].includes(d))),'外隊資料錯誤');
+    if(c.localHorses!==undefined){
+      const l=c.localHorses;
+      check(Array.isArray(l)&&l.length>=12&&l.length<=1000&&unique(l.map(h=>h?.horseId))&&unique(l.map(h=>h?.name)),'本地永久馬匹ID或名稱重複');
+      for(const h of l){check(h&&str(h.name,80)&&str(h.trainer,80),'本地馬名或練馬師錯誤');checkProfile(h);}
+      const active=l.filter(h=>h.active).map(h=>h.name);
+      check(active.length>=12&&active.length===n.length&&active.every(name=>n.includes(name)),'至少12匹服役本地馬，名單必須一致');
+    }
+    for(const h of o)if(h.profile!==undefined)checkProfile(h.profile,true);
+    check(unique(o.map(h=>h.profile?.horseId||makeHorseProfile(h.name,true).horseId))&&o.some(h=>h.profile?.active!==false),'外隊馬匹ID重複或全部退役');
     return t;
   }
   function cleanFixedMeeting(m,templates){
@@ -1120,7 +1155,7 @@ const HKData = (() => {
       const v=VENUES.find(v=>v.id===r.venue?.id),g=v&&(GOINGS[v.surface]||[]).find(g=>g.id===r.going?.id);
       check(v&&g&&v.distances.includes(r.distance)&&str(r.name)&&str(r.raceClass)&&str(r.classTag,12)&&num(r.prize,0,1000000000),'固定賽事場地、途程或獎金錯誤');
       check(Array.isArray(r.horses)&&r.horses.length>=2&&r.horses.length<=14&&unique(r.horses.map(h=>h.number))&&unique(r.horses.map(h=>h.draw)),'馬號或檔位重複');
-      const keys=['number','name','rating','weight','draw','jockey','trainer','style','coat','silk','paddock','trackwork','recentForm','stats','surfaceFit','goingFit','powerScore','isOverseas','overseasCountry','overseasAdapt','overseasFit','overseasStamMult','overseasAdaptLabel','overseasBuyoutCost','winOdds','placeOdds','winProb','isFavourite','oddsTrend'];
+      const keys=['number','name','horseId','baseStats','age','preferredDistance','rating','weight','draw','jockey','trainer','style','coat','silk','paddock','trackwork','recentForm','stats','surfaceFit','goingFit','powerScore','isOverseas','overseasCountry','overseasAdapt','overseasFit','overseasStamMult','overseasAdaptLabel','overseasBuyoutCost','winOdds','placeOdds','winProb','isFavourite','oddsTrend'];
       const horses=r.horses.map(h=>{
         check(Number.isInteger(h.number)&&num(h.number,1,14)&&Number.isInteger(h.draw)&&num(h.draw,1,14)&&str(h.name,80)&&num(h.rating,0,150)&&num(h.weight,90,160)&&num(h.winOdds,1.1,99)&&num(h.placeOdds,1,28),'馬匹名稱、評分、負磅、檔位或賠率錯誤');
         check(h.stats&&['speed','stamina','accel','gate'].every(k=>num(h.stats[k],40,99))&&h.jockey&&str(h.jockey.name,80)&&['skill','gateSkill','whipSkill'].every(k=>num(h.jockey[k],40,100))&&h.coat&&h.silk&&h.paddock&&num(h.paddock.stamMult,.5,1.5)&&num(h.paddock.speedMult,.5,1.5),'馬匹詳細資料不完整');
@@ -1154,11 +1189,11 @@ const HKData = (() => {
       let timeout;
       try{
         const cloud=await Promise.race([HKCloud.readOfficial(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('雲端設定逾時')),5000);})]);
-        if(cloud){applyPublished(cloud,'firebase');return {...publicInfo};}
+        if(cloud){applyPublished(cloud,'firebase');try{localStorage.setItem(PUBLIC_CACHE_KEY,JSON.stringify(cloud));}catch(_){}return {...publicInfo};}
         // An empty collection is intentionally different from a network error.
         applyPublished({schemaVersion:1,revision:'firebase-empty',config:{},fixedMeetings:[]},'firebase-empty');
         return {...publicInfo};
-      }catch(_){ /* retain the bundled release as offline fallback */ }
+      }catch(_){try{const c=JSON.parse(localStorage.getItem(PUBLIC_CACHE_KEY)||'null');if(c){applyPublished(c,'cache');return {...publicInfo};}}catch(_){} /* fallback */ }
       finally{clearTimeout(timeout);}
     }
     let timer;
@@ -1185,7 +1220,10 @@ const HKData = (() => {
   }
   function saveAdminConfig(cfg){
     try{
-      const merged={...currentConfig(),...cfg},t=validateConfig(merged);
+      const merged={...currentConfig(),...cfg};
+      if(cfg.localHorses)merged.horseNames=cfg.localHorses.filter(h=>h.active).map(h=>h.name);
+      else if(cfg.horseNames)merged.localHorses=localFromNames(cfg.horseNames,localCatalog).map(h=>({...h,active:true}));
+      const t=validateConfig(merged);
       const fixed=fixedMeetings.filter(m=>t.some(x=>x.id===m.templateId));
       validatePublicConfig({schemaVersion:1,revision:publicInfo.revision,config:merged,fixedMeetings:fixed});
       applyAdminConfig(merged);fixedMeetings=fixed;return storeDraft();
@@ -1195,7 +1233,7 @@ const HKData = (() => {
     const d=getDefaultAdminConfig(),c=currentConfig();
     if(section==='all'){fixedMeetings=[];return saveAdminConfig(d);}
     if(section==='meetings'){c.meetingTemplates=d.meetingTemplates;fixedMeetings=[];}
-    else if(section==='localHorses')c.horseNames=d.horseNames;
+    else if(section==='localHorses'){c.horseNames=d.horseNames;c.localHorses=d.localHorses;}
     else if(section==='overseas')c.overseasRaiders=d.overseasRaiders;
     return saveAdminConfig(c);
   }
@@ -1233,6 +1271,7 @@ const HKData = (() => {
     generateRaceMeeting,
     pickDefaultLocalHorseNum,
     getDefaultAdminConfig,
+    getLocalCatalog,getOverseasCatalog,createLocalHorse,makeHorseProfile,
     loadAdminConfig,
     saveAdminConfig,
     resetAdminConfig,

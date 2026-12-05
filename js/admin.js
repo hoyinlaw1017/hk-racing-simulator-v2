@@ -108,20 +108,14 @@
   function syncFromHKData() {
     state.meetings = JSON.parse(JSON.stringify(HKData.MEETING_TEMPLATES || []));
     state.selectedMeetingIdx = Math.min(state.selectedMeetingIdx, Math.max(0, state.meetings.length - 1));
-    state.localHorses = [...(HKData.HORSE_NAMES || [])];
-    state.overseas = (HKData.OVERSEAS_RAIDER_POOL || []).map(r => ({
-      name: r.name,
-      cc: r.country ? r.country.code : 'JPN',
-      trainer: r.trainer || '',
-      jockeyName: r.jockey ? r.jockey.name : '李慕華',
-      dist: Array.isArray(r.dist) ? [...r.dist] : ['mile', 'middle']
-    }));
+    state.localHorses=HKData.getLocalCatalog();
+    state.overseas=HKData.getOverseasCatalog();
     updateCounts();
   }
 
   function updateCounts() {
-    $('cnt-overseas').textContent = state.overseas.length;
-    $('cnt-local').textContent = state.localHorses.length;
+    $('cnt-overseas').textContent=state.overseas.filter(h=>h.profile?.active!==false).length;
+    $('cnt-local').textContent=state.localHorses.filter(h=>h.active).length;
   }
 
   let initialized = false;
@@ -510,7 +504,7 @@
               <label><input type="checkbox" data-odist="stay" ${has('stay')} />長途</label>
             </div>
           </td>
-          <td><button type="button" class="btn-del-row" data-del-ov="${idx}">✕</button></td>
+          <td><details><summary>永久能力／退役</summary>${profileFields(item.profile)}</details></td>
         </tr>
       `;
     }).join('');
@@ -532,11 +526,7 @@
           item.dist = checked.length > 0 ? checked : ['mile'];
         });
       });
-      tr.querySelector('[data-del-ov]').addEventListener('click', () => {
-        state.overseas.splice(idx, 1);
-        updateCounts();
-        renderOverseasTable();
-      });
+      bindProfileFields(tr,item.profile);
     });
   }
 
@@ -564,7 +554,8 @@
         cc,
         trainer,
         jockeyName,
-        dist: dist.length > 0 ? dist : ['mile', 'middle']
+        dist: dist.length > 0 ? dist : ['mile', 'middle'],
+        profile:HKData.makeHorseProfile(name,true)
       });
       $('ov-add-name').value = '';
       $('ov-add-trainer').value = '';
@@ -595,82 +586,31 @@
   }
 
   // ==================== 1C. 本地香港馬匹庫管理 ====================
-  function renderLocalHorsesGrid() {
-    const q = ($('local-filter-q').value || '').trim().toLowerCase();
-    const grid = $('local-horses-grid');
-    const items = state.localHorses
-      .map((name, idx) => ({ name, idx }))
-      .filter(x => !q || x.name.toLowerCase().includes(q));
-
-    grid.innerHTML = items.map(({ name, idx }) => `
-      <div class="local-horse-chip" data-lidx="${idx}">
-        <span class="muted" style="font-family:monospace;min-width:22px">${idx + 1}.</span>
-        <input type="text" value="${escapeHtml(name)}" maxlength="12" />
-        <button type="button" class="btn-del-row" data-del-local="${idx}" title="移除">✕</button>
-      </div>
-    `).join('');
-
-    grid.querySelectorAll('.local-horse-chip').forEach(chip => {
-      const idx = Number(chip.dataset.lidx);
-      const inp = chip.querySelector('input');
-      inp.addEventListener('change', () => {
-        const val = inp.value.trim();
-        if (val) state.localHorses[idx] = val;
-        else inp.value = state.localHorses[idx];
-      });
-      chip.querySelector('[data-del-local]').addEventListener('click', () => {
-        if (state.localHorses.length <= 12) {
-          showToast('⚠️ 本地馬匹庫最少需保留 12 匹以供每場排位！', true);
-          return;
-        }
-        state.localHorses.splice(idx, 1);
-        updateCounts();
-        renderLocalHorsesGrid();
-      });
-    });
+  function profileFields(h){
+    const number=(k,title,min,max,value=h[k])=>'<label style="display:inline-flex;gap:4px;align-items:center;margin:3px">'+title+' <input type="number" data-pf="'+k+'" min="'+min+'" max="'+max+'" step="1" value="'+value+'" style="width:66px"></label>';
+    const select=(k,title,opts)=>'<label style="margin:4px">'+title+' <select data-pf="'+k+'">'+opts.map(([v,l])=>'<option value="'+v+'" '+(h[k]===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>';
+    return '<small class="muted">ID: '+escapeHtml(h.horseId)+'</small><br>'+number('rating','評分',0,150)+number('age','年齡',2,30)+
+      ['speed','stamina','accel','gate'].map((k,i)=>number(k,['速度','耐力','加速','出閘'][i],40,99,h.stats[k])).join('')+
+      select('styleId','跑法',HKData.RUNNING_STYLES.map(s=>[s.id,s.name]))+select('surface','場地',[['turf','草地'],['dirt','泥地']])+
+      select('preferredDistance','途程',[['sprint','短途'],['mile','一哩'],['middle','中距'],['stay','長途']])+
+      '<label style="margin:4px"><input type="checkbox" data-pf="active" '+(h.active?'checked':'')+'>服役（取消＝退役）</label>';
   }
-
-  function bindLocalHorsesEvents() {
-    $('local-filter-q').addEventListener('input', renderLocalHorsesGrid);
-    $('btn-add-local').addEventListener('click', () => {
-      const name = ($('local-add-name').value || '').trim();
-      if (!name) {
-        showToast('⚠️ 請輸入新本地馬名！', true);
-        return;
-      }
-      if (state.localHorses.includes(name)) {
-        showToast(`⚠️ 本地馬匹庫已存在「${name}」！`, true);
-        return;
-      }
-      state.localHorses.unshift(name);
-      $('local-add-name').value = '';
-      updateCounts();
-      renderLocalHorsesGrid();
-      showToast(`➕ 已加入本地馬「${name}」，記得按「儲存本地馬匹庫」！`);
-    });
-
-    $('btn-save-local').addEventListener('click', () => {
-      const clean = Array.from(new Set(state.localHorses.map(n => n.trim()).filter(Boolean)));
-      if (clean.length < 12) {
-        showToast('⚠️ 本地馬匹庫最少需要 12 匹不同馬名！', true);
-        return;
-      }
-      state.localHorses = clean;
-      if(!HKData.saveAdminConfig({ horseNames: clean })){showToast('草稿驗證或儲存失敗',true);return;}
-      refreshPublicationStatus();
-      updateCounts();
-      renderLocalHorsesGrid();
-      showToast(`✅ 已儲存 ${clean.length} 匹本地香港馬匹草稿，待全網發布。`);
-    });
-
-    $('btn-reset-local').addEventListener('click', () => {
-      if (!confirm('確定還原為系統預設本地馬匹庫？')) return;
-      if(!HKData.resetAdminConfig('localHorses')){showToast('草稿儲存失敗',true);return;}
-      refreshPublicationStatus();
-      syncFromHKData();
-      renderLocalHorsesGrid();
-      showToast('✅ 已還原預設本地馬匹庫！');
-    });
+  function bindProfileFields(root,h){
+    root.querySelectorAll('[data-pf]').forEach(el=>el.addEventListener('change',()=>{
+      const k=el.dataset.pf;if(k==='active'){h.active=el.checked;updateCounts();return;}
+      if(el.type==='number'){const n=Number(el.value);if(!Number.isInteger(n)||n<Number(el.min)||n>Number(el.max)){el.value=h.stats?.[k]??h[k];showToast('數值超出範圍',true);return;}if(Object.prototype.hasOwnProperty.call(h.stats,k))h.stats[k]=n;else h[k]=n;}else h[k]=el.value;
+    }));
+  }
+  function renderLocalHorsesGrid(){
+    const q=$('local-filter-q').value.trim().toLowerCase(),grid=$('local-horses-grid');grid.style.display='block';
+    grid.innerHTML=state.localHorses.map((h,i)=>({h,i})).filter(({h})=>!q||[h.name,h.trainer,h.horseId].some(v=>v.toLowerCase().includes(q))).map(({h,i})=>'<div class="card" data-lidx="'+i+'" style="margin:8px 0;padding:10px"><div style="display:flex;gap:8px;flex-wrap:wrap"><input data-lf="name" value="'+escapeHtml(h.name)+'" maxlength="80" aria-label="馬名"><input data-lf="trainer" value="'+escapeHtml(h.trainer)+'" maxlength="80" aria-label="練馬師"></div>'+profileFields(h)+'</div>').join('');
+    grid.querySelectorAll('[data-lidx]').forEach(row=>{const h=state.localHorses[Number(row.dataset.lidx)];bindProfileFields(row,h);row.querySelectorAll('[data-lf]').forEach(el=>el.addEventListener('change',()=>{const k=el.dataset.lf;h[k]=el.value.trim()||h[k];el.value=h[k];}));});
+  }
+  function bindLocalHorsesEvents(){
+    $('local-filter-q').addEventListener('input',renderLocalHorsesGrid);
+    $('btn-add-local').addEventListener('click',()=>{const name=$('local-add-name').value.trim();if(!name||state.localHorses.some(h=>h.name===name)){showToast('請輸入不同的新馬名；退役馬可重新啟用',true);return;}const h=HKData.createLocalHorse(name);if(state.localHorses.some(x=>x.horseId===h.horseId))h.horseId+='-'+Date.now().toString(36);state.localHorses.unshift(h);$('local-add-name').value='';updateCounts();renderLocalHorsesGrid();});
+    $('btn-save-local').addEventListener('click',()=>{if(!HKData.saveAdminConfig({localHorses:state.localHorses})){showToast('草稿未儲存：請確認 ID／馬名唯一、至少12匹服役及數值範圍',true);return;}refreshPublicationStatus();updateCounts();showToast('✅ 永久馬匹草稿已儲存，待全網發布。');});
+    $('btn-reset-local').addEventListener('click',()=>{if(!confirm('還原預設馬匹？自訂馬匹及能力會從草稿移除。'))return;if(!HKData.resetAdminConfig('localHorses')){showToast('草稿儲存失敗',true);return;}state.localHorses=HKData.getLocalCatalog();refreshPublicationStatus();updateCounts();renderLocalHorsesGrid();});
   }
 
   // ==================== 1D. 當前進行中賽日出賽馬匹即時編輯 ====================

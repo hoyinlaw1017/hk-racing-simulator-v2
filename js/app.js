@@ -6,35 +6,53 @@
 (() => {
   let SAVE_KEY = 'hk_racing_sim_save_v3:guest';
   let SESSION_SAVE_KEY = 'hk_racing_sim_session_v3:guest';
-  let cloudUid=null, cloudRevision=null, cloudBusy=false, cloudAuto=false, cloudTimer=null, cloudDirty=false;
+  const CLOUD_MIN_INTERVAL=60000;
+  let cloudUid=null,cloudRevision=null,cloudBusy=false,cloudAuto=false,cloudTimer=null,cloudDirty=false,lastCloudWrite=0,lastCloudSignature=null;
   function cloudStatus(msg){const el=$('cloud-status');if(el)el.textContent=msg;}
   function cloudSafe(){return !isMpRoom() && !(state.engine && state.engine.phase!=='finished' && $('view-race')?.classList.contains('active'));}
+  const pendingKey=()=>'hk_racing_cloud_pending_v3:'+cloudUid;
+  function pending(){try{return JSON.parse(localStorage.getItem(pendingKey())||'null');}catch(_){return null;}}
+  function markPending(){try{localStorage.setItem(pendingKey(),JSON.stringify({revision:cloudRevision}));}catch(_){}}
+  function clearPending(){try{localStorage.removeItem(pendingKey());}catch(_){}}
+  function signature(profile,session){if(!session)return null;const {savedAt,...stable}=session;return JSON.stringify({profile,session:stable});}
   function scheduleCloudSave(){
-    if(!cloudAuto||!cloudUid||cloudRevision===null||!cloudSafe())return;
-    cloudDirty=true;
-    if(cloudTimer||cloudBusy)return;
-    cloudTimer=setTimeout(()=>{cloudTimer=null;uploadCloud(false);},3000);
+    if(!cloudAuto||!cloudUid||cloudRevision===null)return;
+    cloudDirty=true;markPending();
+    if(cloudTimer||cloudBusy||!cloudSafe())return;
+    cloudStatus('待同步（本機已儲存）');
+    cloudTimer=setTimeout(()=>{cloudTimer=null;uploadCloud(false);},Math.max(3000,CLOUD_MIN_INTERVAL-(Date.now()-lastCloudWrite)));
   }
   async function uploadCloud(manual){
-    if(!cloudUid||cloudRevision===null||cloudBusy||!cloudSafe()){if(manual)cloudStatus('請先登入、載入雲端，並離開聯機／賽事。');return;}
+    if(!cloudUid||cloudRevision===null||cloudBusy||!cloudSafe()||(!manual&&!cloudAuto)){if(manual)cloudStatus('請先登入、載入雲端，並離開聯機／賽事。');return;}
     if(!manual&&!cloudDirty)return;
-    cloudBusy=true;cloudDirty=false;
-    try{cloudRevision=await HKCloud.writeSave(cloudUid,state.profile,buildSessionPayload(),cloudRevision);cloudStatus('已同步雲端 v'+cloudRevision);}
-    catch(e){cloudAuto=false;cloudStatus('同步暫停：'+e.message+'。本機備份保留。');}
+    if(cloudTimer){clearTimeout(cloudTimer);cloudTimer=null;}
+    const session=buildSessionPayload(),profile=JSON.parse(JSON.stringify(state.profile)),sig=signature(profile,session);
+    if(!sig)return;
+    if(sig===lastCloudSignature){cloudDirty=false;clearPending();cloudStatus('雲端已是最新存檔');return;}
+    // Manual save also persists the snapshot locally before upload.
+    saveProfile();saveSessionState();
+    cloudBusy=true;cloudDirty=false;markPending();
+    try{cloudRevision=await HKCloud.writeSave(cloudUid,profile,session,cloudRevision);lastCloudSignature=sig;lastCloudWrite=Date.now();if(cloudDirty)markPending();else clearPending();cloudStatus('已同步雲端 v'+cloudRevision);}
+    catch(e){cloudDirty=true;cloudAuto=false;cloudStatus('同步暫停：'+e.message+'。本機備份保留。');}
     finally{cloudBusy=false;if(cloudAuto&&cloudDirty)scheduleCloudSave();}
   }
-  async function fetchCloudSave(){
+  async function fetchCloudSave(force=false){
     if(!cloudUid||cloudBusy||!cloudSafe())return;
     cloudBusy=true;cloudAuto=false;
     if(cloudTimer){clearTimeout(cloudTimer);cloudTimer=null;}
     try{
-      const s=await HKCloud.readSave(cloudUid);
+      const s=await HKCloud.readSave(cloudUid),p=pending();
+      if(p&&!force){
+        if(p.revision!==s.revision){cloudRevision=null;cloudStatus('本機有未同步存檔，另一裝置已更新。先匯出備份，再手動載入雲端。');return;}
+        if(!localStorage.getItem(SESSION_SAVE_KEY)){cloudRevision=null;cloudStatus('找不到未同步本機存檔，請手動載入雲端。');return;}
+        cloudRevision=s.revision;lastCloudSignature=s.data?signature(s.data.profile,s.data.session):null;cloudAuto=true;cloudDirty=true;return;
+      }
       if(s.data&&!applySessionPayload(s.data.session))throw Error('雲端賽日無效');
       if(s.data){state.profile=normalizeProfile(s.data.profile);saveProfile();saveSessionState();updateTopbar();}
-      cloudRevision=s.revision;cloudAuto=true;cloudDirty=false;
+      cloudRevision=s.revision;lastCloudSignature=s.data?signature(state.profile,buildSessionPayload()):null;cloudAuto=true;cloudDirty=false;clearPending();
       cloudStatus(s.data?'已載入雲端 v'+s.revision:'新帳戶，尚無雲端存檔；可手動儲存');
     }catch(e){cloudRevision=null;cloudStatus('未能載入雲端：'+e.message);}
-    finally{cloudBusy=false;}
+    finally{cloudBusy=false;if(cloudAuto&&cloudDirty)scheduleCloudSave();}
   }
   function bindCloudControls(){
     $('btn-cloud-login').addEventListener('click',async()=>{
@@ -48,7 +66,7 @@
       }catch(e){cloudStatus('登入／登出失敗：'+e.message);}
     });
     $('btn-cloud-save').addEventListener('click',()=>uploadCloud(true));
-    $('btn-cloud-load').addEventListener('click',()=>{if(confirm('以雲端版本取代目前進度？建議先匯出本機備份。'))fetchCloudSave();});
+    $('btn-cloud-load').addEventListener('click',()=>{if(confirm('以雲端版本取代目前進度？建議先匯出本機備份。'))fetchCloudSave(true);});
   }
 
   // 持久化玩家資料
@@ -2808,6 +2826,7 @@
     saveAllProgress();
     updateTopbar();
     showView('results');
+    if(cloudDirty)scheduleCloudSave();
     setTimeout(() => renderCurrentPhotoFinish(), 30);
   }
 
