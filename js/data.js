@@ -223,7 +223,98 @@ const HKData = (() => {
     { cls: '第四班',     tag: 'C4', minRating: 40,  maxRating: 60,  prize: 1170000,  names: ['旺角讓賽', '尖沙咀讓賽', '堅尼地城讓賽', '火炭讓賽', '馬鞍山讓賽', '淺水灣讓賽'] }
   ];
 
-  // 地道香港四字馬名庫
+  // HKJC public ratings snapshot, 2026-12-03; new names only, legacy names retained.
+  const LOCAL_ROSTER_REVISION="hkjc-2026-12-03-150";
+  const HKJC_LOCAL_ADDITIONS=[
+    ["祝願",125],
+    ["舉步生風",121],
+    ["白鷺金剛",118],
+    ["光年魅力",115],
+    ["小鳥天堂",114],
+    ["美麗同享",113],
+    ["百賀飛駒",110],
+    ["顏色之皇",110],
+    ["天將龍駒",110],
+    ["數字天文",108],
+    ["天天同樂",107],
+    ["翠紅",107],
+    ["紫荊盛勢",105],
+    ["康樂高球",102],
+    ["大至尊",102],
+    ["嘉應奇兵",99],
+    ["包裝天將",99],
+    ["包裝戰仕",98],
+    ["星際快車",98],
+    ["包裝福星",96],
+    ["君子傳承",95],
+    ["銀亮奔騰",95],
+    ["安騁",94],
+    ["超輕鬆",94],
+    ["大浪圖田",94],
+    ["美麗星晨",92],
+    ["風再起時",91],
+    ["寶進",90],
+    ["時時精準",86],
+    ["馬上封侯",85],
+    ["浪漫戰神",84],
+    ["長勝隊長",78],
+    ["安都",78],
+    ["泉州神話",76],
+    ["好實力",75],
+    ["嘉益善",73],
+    ["連連幸運",73],
+    ["雪毽神駒",72],
+    ["專業大師",72],
+    ["名揚四海",71],
+    ["大眾福星",70],
+    ["冷娃",70],
+    ["潮州精神",69],
+    ["快路",69],
+    ["共享富裕",69],
+    ["閃電小子",67],
+    ["嘉應勇將",67],
+    ["香港心",66],
+    ["祥勝將領",65],
+    ["綠色鐵蹄",60],
+    ["有財有勢",60],
+    ["金聖",59],
+    ["北斗福星",58],
+    ["超開心",57],
+    ["熱氣球",56],
+    ["活力精神",52],
+    ["喜悅駒",52],
+    ["逍遙",52],
+    ["開心孖寶",47],
+    ["鋼鐵安防",47],
+    ["友聲友色",46],
+    ["奮鬥輝煌",45],
+    ["澳華發發",44],
+    ["抱百嶺",43],
+    ["開心三多",42],
+    ["經典多寶",41],
+    ["我最好",40],
+    ["顏色的顏",40],
+    ["龍傲綾羅",58],
+    ["創科群英",49],
+    ["非凡時刻",59],
+    ["籐王駒",38],
+    ["豐功偉績",35],
+    ["飈誌",33],
+    ["型到爆",32],
+    ["快樂老撾",30],
+    ["果然僥倖",28],
+    ["架勢奇爸",23],
+    ["君達得",36],
+    ["勁騷",34],
+    ["勇者無敵",32],
+    ["歷險大將",29],
+    ["多彩多姿",30],
+    ["不勞而獲",21],
+    ["輕鬆大少",22],
+    ["鑽飾閃耀",34]
+  ];
+  const HKJC_ADDED_RATINGS=new Map(HKJC_LOCAL_ADDITIONS);
+  // 地道香港馬名庫
   const HORSE_NAMES = [
     '金鎗王者', '浪漫勇士', '加州星球', '嘉應高昇', '美麗傳承', '精英大師', '雄心威龍', '翠河精神',
     '靚蝦王牌', '好爸爸威', '步步友愛', '威爾頓星', '巴基之星', '時時精綵', '福逸天下', '金鑽貴人',
@@ -233,6 +324,7 @@ const HKData = (() => {
     '健康愉快', '天足貓咪', '旗幟鬥士', '駿馬快車', '得勝威龍', '飛鷹翱翔', '雪勇神駒', '魅力知遇',
     '喜至寶貝', '無敵勇士', '皇龍飛將', '驕陽明駒', '手機錶霸', '精算暴雪', '魔術控制', '華麗再勝',
     '氣勢如虹', '紫荊綻放', '香江名駒', '東方飛龍', '黃金時代', '烈火戰車', '雷霆萬鈞', '風雲再起'
+    ,...HKJC_LOCAL_ADDITIONS.map(([name])=>name)
   ];
 
   // 騎師名單 (具香港特色虛構/致敬姓名)
@@ -1088,7 +1180,7 @@ const HKData = (() => {
     return {meetingTemplates:_clone(DEFAULT_MEETING_TEMPLATES),horseNames:[...DEFAULT_HORSE_NAMES],overseasRaiders:_clone(DEFAULT_OVERSEAS_RAIDER_POOL)};
   }
   function currentConfig(){
-    return {meetingTemplates:_clone(MEETING_TEMPLATES),horseNames:[...HORSE_NAMES],
+    return {localRosterRevision:LOCAL_ROSTER_REVISION,meetingTemplates:_clone(MEETING_TEMPLATES),horseNames:[...HORSE_NAMES],
       overseasRaiders:OVERSEAS_RAIDER_POOL.map(r=>({name:r.name,cc:r.country?.code||'JPN',trainer:r.trainer,
         jockeyName:r.jockey?.name,jockeyEng:r.jockey?.eng,jockeySkill:r.jockey?.skill,jockeyWinRate:r.jockey?.winRate,dist:[...r.dist]}))};
   }
@@ -1144,9 +1236,16 @@ const HKData = (() => {
     check(JSON.stringify(clean).length<=MAX_CONFIG_BYTES,'設定過大');
     return clean;
   }
+  function expandLegacyLocalRoster(cfg){
+    if(cfg.localRosterRevision===LOCAL_ROSTER_REVISION)return;
+    for(const [name] of HKJC_LOCAL_ADDITIONS){
+      if(HORSE_NAMES.length>=150)break;
+      if(!HORSE_NAMES.includes(name))HORSE_NAMES.push(name);
+    }
+  }
   function applyPublished(doc,source){
     const c=validatePublicConfig(doc);
-    applyAdminConfig(getDefaultAdminConfig());applyAdminConfig(c.config);
+    applyAdminConfig(getDefaultAdminConfig());applyAdminConfig(c.config);expandLegacyLocalRoster(c.config);
     fixedMeetings=c.fixedMeetings;publicInfo={revision:c.revision,source};
   }
   async function loadPublicConfig(){
@@ -1170,7 +1269,7 @@ const HKData = (() => {
   }
   function restoreAdminDraft(){
     const d=loadAdminConfig();if(!d||d.baseRevision!==publicInfo.revision)return false;
-    try{const c=validatePublicConfig(d.doc);applyAdminConfig(getDefaultAdminConfig());applyAdminConfig(c.config);fixedMeetings=c.fixedMeetings;return true;}catch(_){return false;}
+    try{const c=validatePublicConfig(d.doc);applyAdminConfig(getDefaultAdminConfig());applyAdminConfig(c.config);expandLegacyLocalRoster(c.config);fixedMeetings=c.fixedMeetings;return true;}catch(_){return false;}
   }
   function saveAdminConfig(cfg){
     try{
