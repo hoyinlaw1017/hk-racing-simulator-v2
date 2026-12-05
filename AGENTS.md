@@ -11,3 +11,5 @@
 - `node tests/racing-regression.cjs [1|2|3]`（最多19場）
 
 - 聯機更新優先執行 `node tests/multiplayer-regression.cjs`（假 MQTT，最多1000次封包傳遞，0場物理模擬）。跨版本協議須隔離；房主官方賽果唯一有效。
+
+- 聯機畫面修正須保持房主物理不變，使用有限快照測試檢查縱向單調、每幀位移上限及賽後重連。

@@ -9,6 +9,9 @@ const HKMultiplayer = (() => {
   const MAX_PLAYERS = 4;
   const TOPIC_ROOT = 'hkracing26/v2-3-mp1'; // isolated from incompatible legacy versions
   const PHYSICS_REVISION = '2.3.0-alpha';
+  const RACE_GRACE_MS = 120000, IDLE_GRACE_MS = 600000;
+  const HOST_WARN_MS = 12000, SNAP_BUFFER_SEC = 0.16, MAX_PREDICT_SEC = 0.10;
+  const SNAP_BUFFER_SIZE = 24;
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   // 雙免費公開 WSS MQTT 通道 (首字元 E = EMQX, H = HiveMQ，確保房主與好友必連同一節點)
@@ -31,6 +34,7 @@ const HKMultiplayer = (() => {
   let finishRetryTimers = [];
   let guestLastSeen = new Map(); // playerId -> timestamp
   let hostLastSeen = 0;
+  let hostLinkWarning = false, lastHeartbeatTick = 0;
   let sentUnloadBye = false;
   let lastFinishedRace = null; // { raceIdx, outcome } 供房主快取完賽結果，隨時補發給重連/漏包參加者！
   let guestFinishedRaceIdx = -1; // 參加者已收到賽果的場次，防止重試封包重複觸發
@@ -283,7 +287,7 @@ const HKMultiplayer = (() => {
     try {
       const conn = await _connectBroker('E', {
         clientId: cid,
-        will: { topic: getTopics(codeE).toAll, payload: { type: 'host_bye' } }
+        will: { topic: getTopics(codeE).toAll, payload: { type: 'host_offline' } }
       });
       return { ...conn, roomCode: codeE };
     } catch (_) {
@@ -291,7 +295,7 @@ const HKMultiplayer = (() => {
       const codeH = generateRoomCode('H');
       const conn = await _connectBroker('H', {
         clientId: cid,
-        will: { topic: getTopics(codeH).toAll, payload: { type: 'host_bye' } }
+        will: { topic: getTopics(codeH).toAll, payload: { type: 'host_offline' } }
       });
       return { ...conn, roomCode: codeH };
     }
@@ -385,8 +389,11 @@ const HKMultiplayer = (() => {
         raceKey: _raceKey()
       }, 0);
       const now = Date.now();
+      const resumed = lastHeartbeatTick && now - lastHeartbeatTick > 10000;
+      lastHeartbeatTick = now;
+      if (resumed) { for (const p of room.players) if (!p.isHost) guestLastSeen.set(p.id, now); return; }
       // 賽事進行中給予 24 秒寬限期 (防手機短暫訊號閃斷被誤踢)，大廳維持 12 秒快速反應離房！
-      const timeoutMs = room.phase === 'racing' ? 24000 : 12000;
+      const timeoutMs = room.phase === 'racing' ? RACE_GRACE_MS : IDLE_GRACE_MS;
       const droppedNames = [];
       room.players = room.players.filter(p => {
         if (p.isHost) return true;
@@ -477,7 +484,7 @@ const HKMultiplayer = (() => {
 
     if (msg.type === 'bye') {
       // 若為手動按離開 (explicit: true) 或非比賽中才立即移出；比賽中途若因網絡閃斷觸發 Last Will，留待 24 秒寬限讓其無縫重連！
-      if (!msg.explicit && room.phase === 'racing') return;
+      if (!msg.explicit) return; // Broker Last Will is temporary, including during replay.
       guestLastSeen.delete(pid);
       const leaving = room.players.find(p => p.id === pid);
       if (leaving) {
@@ -682,6 +689,11 @@ const HKMultiplayer = (() => {
         try { msg = JSON.parse(buf.toString()); } catch (_) { return; }
         if (!msg || typeof msg !== 'object') return;
         hostLastSeen = Date.now();
+        if (hostLinkWarning && msg.type !== 'host_offline') {
+          hostLinkWarning = false;
+          callbacks.onRoomNotice('✅ 已恢復與房主連線，正在同步房間。');
+          requestRoomSync();
+        }
 
         if (msg.type === 'hb') {
           // 自癒檢查：偵測房主已進入完賽/下一場/頒獎台或人數變動時，立即主動補齊狀態！
@@ -702,6 +714,12 @@ const HKMultiplayer = (() => {
               }, 1);
             }
           }
+          return;
+        }
+
+        if (msg.type === 'host_offline') {
+          if (!hostLinkWarning) callbacks.onRoomNotice('🔄 房主暫時離線，保留房間及賽日，等待重連。');
+          hostLinkWarning = true;
           return;
         }
 
@@ -809,11 +827,21 @@ const HKMultiplayer = (() => {
       // 每 2 秒回報心跳給房主；房主超過 22 秒無訊號才主動斷線返單人 (抗手機切頁短暫訊號閃斷)
       heartbeatTimer = setInterval(() => {
         if (role !== 'guest' || !room) return;
-        _sendToHost({ type: 'hb' }, 0);
+        const now = Date.now();
+        const resumed = lastHeartbeatTick && now - lastHeartbeatTick > 10000;
+        lastHeartbeatTick = now;
+        _sendToHost({ type: 'hb' }, 1);
         if (room.phase === 'racing' && remoteProxy && guestRaceKey === _raceKey()) sendGuestInput(remoteProxy.input);
-        if (Date.now() - hostLastSeen > 22000) {
-          callbacks.onDisconnect('與房主連線逾時，已返回單人模式。');
+        if (resumed) { hostLastSeen = now; requestRoomSync(); }
+        const silence = now - hostLastSeen;
+        if (silence > HOST_WARN_MS && !hostLinkWarning) {
+          hostLinkWarning = true;
+          callbacks.onRoomNotice('🔄 房主連線暫停，保留房間，嘗試重新同步。');
+        }
+        if (hostLinkWarning) requestRoomSync();
+        if (silence > (room.phase === 'racing' ? RACE_GRACE_MS : IDLE_GRACE_MS)) {
           leaveRoom(true);
+          callbacks.onDisconnect('房主長時間未能恢復連線，已返回單人模式。');
         }
       }, 2000);
     });
@@ -836,6 +864,7 @@ const HKMultiplayer = (() => {
     guestFinishedRaceIdx = -1;
     activeRaceStart = null; lastRaceSnapshot = null; guestRaceKey = null; guestInputSeq = 0;
     guestInputSeqById.clear(); settledBetPlayers.clear(); lastFinishReqMs = 0;
+    hostLinkWarning = false; lastHeartbeatTick = 0;
     role = null;
     myId = null;
     roomCode = null;
@@ -873,8 +902,8 @@ const HKMultiplayer = (() => {
     if (sentUnloadBye || !client || !client.connected || !roomCode) return;
     sentUnloadBye = true;
     try {
-      if (role === 'host') _broadcast({ type: 'host_bye' }, 1);
-      else if (role === 'guest') _sendToHost({ type: 'bye', explicit: true }, 1);
+      if (role === 'host') _broadcast({ type: 'host_offline' }, 1);
+      else if (role === 'guest') _sendToHost({ type: 'bye', explicit: false }, 1);
     } catch (_) {}
   }
 
@@ -883,6 +912,10 @@ const HKMultiplayer = (() => {
     window.addEventListener('beforeunload', _sendUnloadBye);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && client && client.connected && room) {
+        sentUnloadBye = false;
+        lastHeartbeatTick = Date.now();
+        if (role === 'host') { for (const p of room.players) if (!p.isHost) guestLastSeen.set(p.id, lastHeartbeatTick); }
+        else hostLastSeen = lastHeartbeatTick;
         if (role === 'guest') {
           _sendToHost({ type: 'hb' }, 0);
           _sendToHost({ type: 'sync_req', raceIdx: room.currentRaceIdx }, 1);
@@ -1271,6 +1304,9 @@ const HKMultiplayer = (() => {
       hostFinished: false,
       finishOutcomePending: false,
       lastSnapMs: performance.now(),
+      positionSnapshots: [],
+      presentationEr: null,
+      networkStats: {maxGapMs:0, longGaps:0, staleSnapshots:0, maxCorrectionM:0},
       lastStallSyncMs: 0,
       input: { up: false, down: false, hold: false, urge: false },
       particles: [],
@@ -1307,9 +1343,22 @@ const HKMultiplayer = (() => {
       },
 
       applySnapshot(snap) {
-        if (!snap || !Number.isFinite(snap.t) || !Number.isFinite(snap.er) || (this.lastSnapEr != null && snap.er < this.lastSnapEr) || (this.hostFinished && snap.ph !== 'finished')) return;
+        if (!snap || !Number.isFinite(snap.t) || !Number.isFinite(snap.er) || !Array.isArray(snap.r)) return;
+        if ((this.lastSnapEr != null && snap.er < this.lastSnapEr) || (this.hostFinished && snap.ph !== 'finished')) { this.networkStats.staleSnapshots++; return; }
+        const now = performance.now();
+        if (this.lastSnapEr != null) {
+          const gap = Math.max(0, now-this.lastSnapMs);
+          this.networkStats.maxGapMs = Math.max(this.networkStats.maxGapMs, gap);
+          if (gap > 250) this.networkStats.longGaps++;
+        }
         this.lastSnapEr = snap.er;
-        this.lastSnapMs = performance.now();
+        this.lastSnapMs = now;
+        const sample = {er:snap.er, ph:snap.ph, rows:new Map(snap.r.map(row=>[row[0],row]))};
+        const queue = this.positionSnapshots;
+        if (queue.length && queue.at(-1).er === sample.er) queue[queue.length-1] = sample;
+        else queue.push(sample);
+        if(queue.length > SNAP_BUFFER_SIZE) queue.shift();
+        if(this.presentationEr == null) this.presentationEr = snap.er;
         const prevPhase = this.phase;
         if (snap.ph === 'finished') {
           this.hostFinished = true;
@@ -1347,7 +1396,7 @@ const HKMultiplayer = (() => {
           for (const row of snap.r) {
             const runner = this.runners.find(x => x.horse.number === row[0]);
             if (!runner) continue;
-            runner.targetX = row[1];
+            runner.targetX = row[1]; // authoritative position; never extrapolate this field
             runner.targetLane = row[2];
             runner.speed = row[3];
             runner.targetStride = row[4];
@@ -1398,12 +1447,13 @@ const HKMultiplayer = (() => {
           winnerTime: results && results[0] ? results[0].finishTime : this.raceClockSec,
           engineVersion: 2, physicsRevision: meta.physicsRevision || PHYSICS_REVISION,
           difficulty: meta.difficulty || 'standard', seed: meta.seed ?? null,
-          marginBasis: 'distance-at-winner-crossing', replaySource: 'network-snapshots'
+          marginBasis: 'distance-at-winner-crossing', replaySource: 'network-snapshots',
+          networkStats: {...this.networkStats}
         };
       },
 
       update(dt) {
-        const clamped = Math.min(0.05, dt);
+        const clamped = Math.min(0.05, Math.max(0, dt));
         this.elapsedReal += clamped;
         this.rhythmPhase += clamped * 4.4;
         this.rhythmValue = (Math.sin(this.rhythmPhase) + 1) * 0.5;
@@ -1429,47 +1479,57 @@ const HKMultiplayer = (() => {
         }
 
         const speedMult = this.phase === 'photo_slowmo' ? 0.35 : 1.0;
-        const simDt = clamped * 2.45 * speedMult; // 與 engine.js TIME_SCALE 同步
-        if (this.phase !== 'finished' && !isStalled) {
-          this.raceClockSec += simDt;
-        }
+        const simDt = clamped * 2.45 * speedMult;
+        if (this.phase !== 'finished' && !isStalled) this.raceClockSec += simDt;
 
-        const posBlend = Math.min(1, clamped * 8.5);
-        const laneBlend = Math.min(1, clamped * 9.5);
-        const myLaneBlend = Math.min(1, clamped * 4.5); // 自己座騎優先吃本地即時轉向預測
-        const maxPostFinishX = this.race.distance + 48;
-
-        for (const r of this.runners) {
-          const visuallyCrossed = r.x >= this.race.distance;
-          // 只有「已視覺衝過終點線」或「真實斷流逾時」才收韁減速；未過線前絕不提前煞車！
-          if (visuallyCrossed) {
-            r.speed = Math.max(0, r.speed * (1 - clamped * 2.1));
-          } else if (isStalled) {
-            r.speed = Math.max(0, r.speed * (1 - clamped * 3.2));
-          } else if (awaitingFinishCross && r.speed < 12.5) {
-            // 房主已回傳完賽、但客端馬匹正衝刺最後數米：保持流暢步速衝過終點拱門
-            r.speed = Math.max(r.speed, 13.0);
+        // One common delayed presentation clock for the entire field.
+        // Host elapsedReal is measured in fixed engine steps, including photo slow motion.
+        const queue = this.positionSnapshots, latest = queue.at(-1);
+        let a = latest, b = latest, u = 0, extra = 0;
+        if (latest) {
+          const age = Math.max(0, sinceSnapMs / 1000);
+          const rate = latest.ph === 'photo_slowmo' ? 0.35 : 1;
+          const desired = latest.er + Math.min(MAX_PREDICT_SEC, age-SNAP_BUFFER_SEC) * rate;
+          const target = Math.max(queue[0].er, desired);
+          const error = target - this.presentationEr;
+          const step = Math.max(0, Math.min(error, clamped * rate * (1 + Math.min(1, Math.max(0,error)*3))));
+          this.presentationEr += step;
+          const clock = this.presentationEr;
+          a = queue[0]; b = queue[0];
+          for(let i=1;i<queue.length;i++){
+            b=queue[i];
+            if(b.er>=clock)break;
+            a=b;
           }
-
-          // 1. 連續速度積分 (本機位置與目標位置同步往前跑，過終點後限制於收韁區內)
-          const stepX = r.speed * simDt * (visuallyCrossed ? 0.65 : 1.0);
-          r.x = Math.min(maxPostFinishX, r.x + stepX);
-          r.targetX = Math.min(maxPostFinishX, r.targetX + stepX);
-          r.stridePhase += r.speed * clamped * (visuallyCrossed ? 0.85 : 1.45);
-
-          // 2. 平滑校正與房主之間的細微網絡誤差 (衝線收尾時不瞬間跳越終點線，讓過線畫面自然完整)
-          const dxErr = r.targetX - r.x;
-          const snapThreshold = awaitingFinishCross ? 36 : 10;
-          if (Math.abs(dxErr) > snapThreshold) r.x = r.targetX;
-          else r.x += dxErr * posBlend;
-
-          // 3. 自己座騎採用 0ms 本地移欄預測，衝過終點前手機操控即時跟手！
-          if (r.isPlayer && !visuallyCrossed) {
-            if (this.input.up) r.lane = Math.max(0.15, r.lane - 2.65 * clamped);
-            if (this.input.down) r.lane = Math.min(6.15, r.lane + 2.65 * clamped);
-            r.lane += (r.targetLane - r.lane) * myLaneBlend;
-          } else {
-            r.lane += (r.targetLane - r.lane) * laneBlend;
+          if(clock >= latest.er){a=b=latest;extra=latest.ph==='finished'?0:Math.min(MAX_PREDICT_SEC*rate,clock-latest.er);}
+          else u = b.er>a.er ? Math.max(0,Math.min(1,(clock-a.er)/(b.er-a.er))) : 0;
+          while(queue.length>2 && queue[1].er < clock)queue.shift();
+        }
+        const laneBlend = 1-Math.exp(-clamped*9.5);
+        const maxPostFinishX = this.race.distance + 48;
+        for (const r of this.runners) {
+          const ra=a?.rows.get(r.horse.number), rb=b?.rows.get(r.horse.number);
+          if (ra && rb) {
+            const mix=(i)=>ra[i]+(rb[i]-ra[i])*u;
+            const sampleSpeed=Math.max(0,mix(3));
+            let desiredX=mix(1)+sampleSpeed*2.45*extra;
+            if (!r.finished) desiredX=Math.min(this.race.distance,desiredX);
+            // Never teleport or move backwards. If ahead of authority, wait for it to catch up.
+            // Limit visual catch-up to twice ordinary movement speed, even after a long stall.
+            const forwardLimit=Math.max(12,sampleSpeed*2.45*2)*clamped;
+            const correction=desiredX-r.x;
+            this.networkStats.maxCorrectionM=Math.max(this.networkStats.maxCorrectionM,Math.abs(correction));
+            r.x=Math.min(maxPostFinishX,r.x+Math.max(0,Math.min(forwardLimit,correction)));
+            r.stridePhase += sampleSpeed*clamped*1.45;
+            let lane=mix(2);
+            // Preserve responsive local lateral controls, but reconcile gradually.
+            if(r.isPlayer && r.x<this.race.distance && !r.finished && !isStalled && this.input.up!==this.input.down){
+              const direction=this.input.down?1:-1;
+              const speed=r.vehicle==='f1'?3.60:r.vehicle==='moto'?3.25:2.65;
+              lane=Math.max(.15,Math.min(6.15,r.targetLane+direction*speed*.16));
+              r.lane+=direction*speed*clamped;
+            }
+            r.lane=Math.max(.15,Math.min(6.15,r.lane+Math.max(-3.6*clamped,Math.min(3.6*clamped,(lane-r.lane)*laneBlend))));
           }
 
           if (r.whipBoostTimer > 0) r.whipBoostTimer = Math.max(0, r.whipBoostTimer - clamped);

@@ -2826,6 +2826,7 @@
         physicsRevision: rd.physicsRevision || null,
         difficulty: rd.difficulty ?? null,
         ...(rd.replaySource ? {replaySource: rd.replaySource} : {}),
+        ...(rd.networkStats ? {networkStats: rd.networkStats} : {}),
         seed: rd.seed ?? null,
         ...(Array.isArray(rd.inputEvents) ? { inputEvents: rd.inputEvents, inputEventsDropped: rd.inputEventsDropped || 0 } : {}),
         marginBasis: rd.marginBasis || 'legacy'
