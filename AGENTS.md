@@ -9,3 +9,5 @@
 - `node tests/adaptation-regression.cjs [1|2]`（最多16場）
 - `node tests/playability-regression.cjs [mid|spam|late|idle|manual|ai] [1|2] [standard|assisted]`（最多14場）
 - `node tests/racing-regression.cjs [1|2|3]`（最多19場）
+
+- 聯機更新優先執行 `node tests/multiplayer-regression.cjs`（假 MQTT，最多1000次封包傳遞，0場物理模擬）。跨版本協議須隔離；房主官方賽果唯一有效。

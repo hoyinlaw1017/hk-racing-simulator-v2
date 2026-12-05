@@ -169,6 +169,8 @@
     finishFallbackTimer: null,
     finishWaitInterval: null,
     pendingMpOutcome: null,
+    localMpReplayData: null,
+    mpMeetingRoomCode: null,
     lastFrameTime: 0,
     oddsTimer: null,
     toastTimer: null,
@@ -819,6 +821,7 @@
       state.finishWaitInterval = null;
     }
     state.pendingMpOutcome = null;
+    state.localMpReplayData = null;
     state.wheelWhipNotified = false;
     HKSound.stopRaceAmbience();
   }
@@ -1997,7 +2000,7 @@
       },
       onFinish: (outcome) => {
         if (isMpHost()) {
-          HKMultiplayer.hostFinishRace(outcome);
+          HKMultiplayer.hostFinishRace(outcome, state.engine);
         }
         if (state.finishFallbackTimer) clearTimeout(state.finishFallbackTimer);
         state.finishFallbackTimer = setTimeout(() => {
@@ -2028,7 +2031,7 @@
 
   // 聯機客端啟動同步賽事直播 (下注模式用同種子本地原生 60fps 運算，徹底零卡頓！)
   function startGuestRace(msg) {
-    if (!state.meeting) return;
+    if (!state.meeting || state.mpMeetingSeq !== msg.meetingSeq || !state.meeting.races[msg.raceIdx]) { HKMultiplayer.requestMeetingSync(); return false; }
     stopActiveRaceLoop();
     state.raceResultsShown = false;
     state.currentRaceIdx = msg.raceIdx;
@@ -2065,9 +2068,9 @@
           }
         },
         onFinish: (outcome) => {
-          const finalOutcome = state.pendingMpOutcome
-            ? { ...state.pendingMpOutcome, replayData: outcome.replayData }
-            : outcome;
+          state.localMpReplayData = outcome.replayData;
+          if (!state.pendingMpOutcome) { HKMultiplayer.requestFinishSync(); return; }
+          const finalOutcome = { ...state.pendingMpOutcome, replayData: outcome.replayData };
           if (state.finishFallbackTimer) clearTimeout(state.finishFallbackTimer);
           state.finishFallbackTimer = setTimeout(() => {
             state.finishFallbackTimer = null;
@@ -2822,6 +2825,7 @@
         engineVersion: rd.engineVersion || 1,
         physicsRevision: rd.physicsRevision || null,
         difficulty: rd.difficulty ?? null,
+        ...(rd.replaySource ? {replaySource: rd.replaySource} : {}),
         seed: rd.seed ?? null,
         ...(Array.isArray(rd.inputEvents) ? { inputEvents: rd.inputEvents, inputEventsDropped: rd.inputEventsDropped || 0 } : {}),
         marginBasis: rd.marginBasis || 'legacy'
@@ -3148,6 +3152,9 @@
         }
       },
       onMeetingSync: (meeting, currentRaceIdx, meetingSeq = 1) => {
+        const code = HKMultiplayer.getRoom()?.code;
+        if (code && state.mpMeetingRoomCode === code && state.mpMeetingSeq === meetingSeq && state.meeting) return;
+        state.mpMeetingRoomCode = code || null;
         // 客端收到房主同步的完整 8 場賽程表 (先確保中止舊場動畫循環，避免背景殘留空跑!)
         stopActiveRaceLoop();
         state.engine = null;
@@ -3202,9 +3209,7 @@
           advanceGuestToLobbyRace(nextIdx);
         }
       },
-      onRaceStart: (msg) => {
-        startGuestRace(msg);
-      },
+      onRaceStart: (msg) => startGuestRace(msg),
       onRaceClock: (hostClockSec) => {
         if (state.engine && typeof state.engine.syncRemoteClock === 'function') {
           state.engine.syncRemoteClock(hostClockSec);
@@ -3242,6 +3247,7 @@
           state.viewingRaceIdx = outcome.raceIdx;
           state.race = state.meeting.races[outcome.raceIdx];
         }
+        if (state.mode === 'betting' && state.localMpReplayData) outcome = {...outcome, replayData: state.localMpReplayData};
         state.pendingMpOutcome = outcome;
 
         // 1. 公眾下注模式：讓客端本地 60fps 確定性引擎自然跑過終點線再顯示賽果 (略微加速追趕，僅設 6.5 秒防分頁凍結保險)
@@ -3763,7 +3769,9 @@
       try {
         state.mpBalance = 10000;
         state.mpMyReady = false;
+        state.mpMeetingSeq = 0; state.mpMeetingRoomCode = null;
         await HKMultiplayer.joinRoom({ roomCode: code, playerName: nick });
+        state.mpMeetingRoomCode = HKMultiplayer.getRoom()?.code || null;
         $('modal-mp').classList.add('hidden');
         updateTopbar();
         HKSound.playBetConfirm();

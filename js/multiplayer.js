@@ -7,7 +7,8 @@
 
 const HKMultiplayer = (() => {
   const MAX_PLAYERS = 4;
-  const TOPIC_ROOT = 'hkracing26/v8';
+  const TOPIC_ROOT = 'hkracing26/v2-3-mp1'; // isolated from incompatible legacy versions
+  const PHYSICS_REVISION = '2.3.0-alpha';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   // 雙免費公開 WSS MQTT 通道 (首字元 E = EMQX, H = HiveMQ，確保房主與好友必連同一節點)
@@ -34,6 +35,8 @@ const HKMultiplayer = (() => {
   let lastFinishedRace = null; // { raceIdx, outcome } 供房主快取完賽結果，隨時補發給重連/漏包參加者！
   let guestFinishedRaceIdx = -1; // 參加者已收到賽果的場次，防止重試封包重複觸發
   let lastFinishReqMs = 0;
+  let activeRaceStart = null, lastRaceSnapshot = null, guestRaceKey = null, guestInputSeq = 0;
+  const guestInputSeqById = new Map(), settledBetPlayers = new Set();
 
   let callbacks = {
     onStatus: () => {},
@@ -150,6 +153,14 @@ const HKMultiplayer = (() => {
     };
   }
 
+  function _raceKey() { return room && room.raceKey; }
+  function _matchesRace(msg) { return Boolean(room && _raceKey() && msg.raceKey === _raceKey()); }
+  function _sendActiveRace(pid) {
+    if (!room || room.phase !== 'racing' || !activeRaceStart) return;
+    _sendToPlayer(pid, activeRaceStart, 1);
+    if (lastRaceSnapshot) _sendToPlayer(pid, lastRaceSnapshot, 1);
+  }
+
   function _clearFinishRetries() {
     finishRetryTimers.forEach(t => clearTimeout(t));
     finishRetryTimers = [];
@@ -176,7 +187,11 @@ const HKMultiplayer = (() => {
       raceIdx,
       results: compactResults,
       isPhotoFinish: Boolean(outcome.isPhotoFinish),
-      jockeyReports: outcome.jockeyReports || {}
+      jockeyReports: outcome.jockeyReports || {},
+      engineVersion: outcome.replayData?.engineVersion || 2,
+      physicsRevision: PHYSICS_REVISION,
+      difficulty: outcome.replayData?.difficulty ?? (room.mode === 'jockey' ? 'standard' : 'not-applicable'),
+      seed: outcome.replayData?.seed ?? activeRaceStart?.raceSeed ?? null
     };
   }
 
@@ -366,7 +381,8 @@ const HKMultiplayer = (() => {
         meetingSeq: room.meetingSeq || 1,
         pCount: room.players.length,
         phase: room.phase,
-        raceIdx: room.currentRaceIdx
+        raceIdx: room.currentRaceIdx,
+        raceKey: _raceKey()
       }, 0);
       const now = Date.now();
       // 賽事進行中給予 24 秒寬限期 (防手機短暫訊號閃斷被誤踢)，大廳維持 12 秒快速反應離房！
@@ -416,7 +432,9 @@ const HKMultiplayer = (() => {
         _sendToPlayer(pid, { type: 'room_state', room: wireRoom }, 1);
         // 若房主已完賽、已進下一場或已入頒獎台，主動補發精簡狀態，徹底根治卡在賽場或舊賽果頁！
         if (room.phase === 'results' && lastFinishedRace) {
-          _sendToPlayer(pid, { type: 'race_finish', outcome: lastFinishedRace.outcome, room: wireRoom }, 1);
+          _sendToPlayer(pid, { type: 'race_finish', raceKey: lastFinishedRace.raceKey, finalSnap: lastFinishedRace.finalSnap, outcome: lastFinishedRace.outcome, room: wireRoom }, 1);
+        } else if (room.phase === 'racing') {
+          _sendActiveRace(pid);
         } else if (room.phase === 'podium') {
           _sendToPlayer(pid, { type: 'day_podium', room: wireRoom }, 1);
         } else if (room.phase === 'lobby' && !needFreshMeeting && typeof msg.raceIdx === 'number' && msg.raceIdx !== room.currentRaceIdx) {
@@ -438,7 +456,7 @@ const HKMultiplayer = (() => {
       if (existing) {
         const wireRoom = _cleanRoomForWire(room);
         if (lastFinishedRace && (room.phase === 'results' || msg.raceIdx === lastFinishedRace.raceIdx)) {
-          _sendToPlayer(pid, { type: 'race_finish', outcome: lastFinishedRace.outcome, room: wireRoom }, 1);
+          _sendToPlayer(pid, { type: 'race_finish', raceKey: lastFinishedRace.raceKey, finalSnap: lastFinishedRace.finalSnap, outcome: lastFinishedRace.outcome, room: wireRoom }, 1);
         } else if (room.phase === 'podium') {
           _sendToPlayer(pid, { type: 'day_podium', room: wireRoom }, 1);
         } else if (room.phase === 'lobby') {
@@ -451,6 +469,7 @@ const HKMultiplayer = (() => {
           _sendToPlayer(pid, { type: 'room_state', room: wireRoom }, 1);
         } else {
           _sendToPlayer(pid, { type: 'room_state', room: wireRoom }, 1);
+          _sendActiveRace(pid);
         }
       }
       return;
@@ -482,6 +501,7 @@ const HKMultiplayer = (() => {
           }, 1);
         }
         _sendToPlayer(pid, { type: 'room_state', room: _cleanRoomForWire(room) }, 1);
+        _sendActiveRace(pid);
         return;
       }
 
@@ -578,11 +598,14 @@ const HKMultiplayer = (() => {
       if (v !== 'horse') {
         _emitRoomNotice(`🤡 ${player.name} 切換成搞怪載具：${v === 'f1' ? '🏎️ F1跑車' : '🏍️ 電單車'}（本場無獎金）`);
       }
-    } else if (msg.type === 'jockey_input') {
-      callbacks.onGuestInput(pid, msg.input);
-    } else if (msg.type === 'jockey_action') {
-      callbacks.onGuestAction(pid);
+    } else if (msg.type === 'jockey_input' || msg.type === 'jockey_action') {
+      if (room.phase !== 'racing' || !_matchesRace(msg) || !Number.isSafeInteger(msg.inputSeq) || msg.inputSeq <= (guestInputSeqById.get(pid) || 0)) return;
+      guestInputSeqById.set(pid, msg.inputSeq);
+      if (msg.type === 'jockey_input') callbacks.onGuestInput(pid, msg.input);
+      else { if(msg.input) callbacks.onGuestInput(pid, msg.input); callbacks.onGuestAction(pid); }
     } else if (msg.type === 'report_bet_prize') {
+      if (room.phase !== 'results' || !_matchesRace(msg) || settledBetPlayers.has(pid)) return;
+      settledBetPlayers.add(pid);
       const delta = Math.max(0, Math.round(Number(msg.prizeWon) || 0));
       player.racePrizeDelta = delta;
       player.totalPrize += delta;
@@ -671,7 +694,7 @@ const HKMultiplayer = (() => {
               || (typeof msg.raceIdx === 'number' && msg.raceIdx !== room.currentRaceIdx);
             if (hostFinishedThisRace) {
               requestFinishSync(msg.raceIdx);
-            } else if (phaseOrSeqDrift) {
+            } else if (phaseOrSeqDrift || (msg.phase === 'racing' && msg.raceKey !== guestRaceKey)) {
               _sendToHost({
                 type: 'sync_req',
                 raceIdx: room.currentRaceIdx,
@@ -705,6 +728,8 @@ const HKMultiplayer = (() => {
         }
 
         if (msg.type === 'room_state') {
+          if (!msg.room || (room && (msg.room.seq || 0) < (room.seq || 0))) return;
+          if (room && msg.room.meetingSeq !== room.meetingSeq) {guestFinishedRaceIdx = -1; guestRaceKey = null; remoteProxy = null;}
           room = msg.room;
           if (!settled) {
             settled = true;
@@ -715,31 +740,41 @@ const HKMultiplayer = (() => {
           }
           callbacks.onRoomUpdate(room);
         } else if (msg.type === 'meeting_sync') {
+          if (room && msg.meetingSeq < room.meetingSeq) return;
           callbacks.onMeetingSync(msg.meeting, msg.currentRaceIdx, msg.meetingSeq || 1);
         } else if (msg.type === 'race_advance') {
+          if (room && msg.room && (msg.room.seq || 0) < (room.seq || 0)) return;
           if (msg.room) room = msg.room;
+          guestRaceKey = null; remoteProxy = null;
           if (room) callbacks.onRoomUpdate(room);
           callbacks.onRaceAdvance(msg.currentRaceIdx, msg.meetingSeq || (room ? room.meetingSeq : 1));
         } else if (msg.type === 'mount_rejected') {
           callbacks.onMountRejected(msg.horseNum, msg.reason);
           alert(msg.reason);
         } else if (msg.type === 'race_start') {
+          if (!room || msg.meetingSeq !== room.meetingSeq || msg.raceIdx !== room.currentRaceIdx || room.phase !== 'racing' || !_matchesRace(msg) || guestRaceKey === msg.raceKey) return;
           guestFinishedRaceIdx = -1;
-          callbacks.onRaceStart(msg);
+          guestRaceKey = msg.raceKey;
+          if (callbacks.onRaceStart(msg) === false) guestRaceKey = null;
         } else if (msg.type === 'race_frame') {
+          if (!_matchesRace(msg) || guestRaceKey !== msg.raceKey || guestFinishedRaceIdx === room.currentRaceIdx) return;
           if (remoteProxy) remoteProxy.applySnapshot(msg.snap);
           callbacks.onRaceFrame(msg.snap);
         } else if (msg.type === 'race_clock') {
+          if (!_matchesRace(msg) || guestRaceKey !== msg.raceKey || guestFinishedRaceIdx === room.currentRaceIdx) return;
           callbacks.onRaceClock(msg.t);
         } else if (msg.type === 'race_commentary') {
+          if (!_matchesRace(msg) || guestRaceKey !== msg.raceKey || guestFinishedRaceIdx === room.currentRaceIdx) return;
           const resolvedMsg = (typeof HKCommentary !== 'undefined' && typeof HKCommentary.resolveForViewer === 'function')
             ? HKCommentary.resolveForViewer(msg.msg, myId)
             : msg.msg;
           if (remoteProxy) remoteProxy.recordCommentary(resolvedMsg, msg.meta);
           callbacks.onRaceCommentary(resolvedMsg, msg.meta);
         } else if (msg.type === 'race_feedback') {
+          if (!_matchesRace(msg) || guestRaceKey !== msg.raceKey || guestFinishedRaceIdx === room.currentRaceIdx) return;
           callbacks.onRaceFeedback(msg.category, msg.ev);
         } else if (msg.type === 'race_finish') {
+          if (!msg.room || !room || msg.room.meetingSeq !== room.meetingSeq || msg.room.currentRaceIdx !== room.currentRaceIdx || !_matchesRace(msg) || (msg.room.seq || 0) < (room.seq || 0)) return;
           room = msg.room;
           const finishedIdx = (msg.outcome && typeof msg.outcome.raceIdx === 'number')
             ? msg.outcome.raceIdx
@@ -748,8 +783,9 @@ const HKMultiplayer = (() => {
           guestFinishedRaceIdx = finishedIdx;
           // 將客端本地錄製的重播影格補進 outcome，減少聯機封包體積同時保留完整 60fps 重播！
           const fullOutcome = { ...msg.outcome };
-          if (!fullOutcome.replayData && remoteProxy) {
-            fullOutcome.replayData = remoteProxy.exportLocalReplayData(msg.outcome.results);
+          if (!alreadyProcessed && remoteProxy && guestRaceKey === msg.raceKey) {
+            if (msg.finalSnap) remoteProxy.applySnapshot(msg.finalSnap);
+            fullOutcome.replayData = remoteProxy.exportLocalReplayData(msg.outcome.results, msg.outcome);
           }
           callbacks.onRoomUpdate(room);
           if (!alreadyProcessed) {
@@ -774,6 +810,7 @@ const HKMultiplayer = (() => {
       heartbeatTimer = setInterval(() => {
         if (role !== 'guest' || !room) return;
         _sendToHost({ type: 'hb' }, 0);
+        if (room.phase === 'racing' && remoteProxy && guestRaceKey === _raceKey()) sendGuestInput(remoteProxy.input);
         if (Date.now() - hostLastSeen > 22000) {
           callbacks.onDisconnect('與房主連線逾時，已返回單人模式。');
           leaveRoom(true);
@@ -797,6 +834,8 @@ const HKMultiplayer = (() => {
     guestLastSeen.clear();
     lastFinishedRace = null;
     guestFinishedRaceIdx = -1;
+    activeRaceStart = null; lastRaceSnapshot = null; guestRaceKey = null; guestInputSeq = 0;
+    guestInputSeqById.clear(); settledBetPlayers.clear(); lastFinishReqMs = 0;
     role = null;
     myId = null;
     roomCode = null;
@@ -862,6 +901,7 @@ const HKMultiplayer = (() => {
     if (mode) room.mode = mode;
     if (meetingTemplateId) room.meetingTemplateId = meetingTemplateId;
     if (meeting) {
+      activeRaceStart = null; lastRaceSnapshot = null; room.raceKey = null;
       room._meetingRef = meeting;
       room.meetingSeq = (room.meetingSeq || 1) + 1;
       room.currentRaceIdx = 0;
@@ -897,7 +937,7 @@ const HKMultiplayer = (() => {
   }
 
   function hostStartRace(raceIdx, race, raceSeed, hostPickedHorses = null) {
-    if (role !== 'host' || !room) return null;
+    if (role !== 'host' || !room || room.phase !== 'lobby') return null;
     // 嚴格開賽守衛：必須全體房內玩家皆已按下「準備就緒」方可開賽！
     if (getUnreadyPlayers().length > 0) return null;
 
@@ -913,6 +953,8 @@ const HKMultiplayer = (() => {
     room.locked = true; // 第 1 場開跑後鎖定直至全日 8 場完賽！
     room.phase = 'racing';
     room.currentRaceIdx = raceIdx;
+    room.raceKey = `${room.meetingSeq}:${raceIdx}`;
+    lastRaceSnapshot = null; guestInputSeqById.clear(); settledBetPlayers.clear();
     lastBroadcastMs = 0;
 
     const humanPlayers = [];
@@ -946,15 +988,9 @@ const HKMultiplayer = (() => {
           .map(p => ({ id: p.id, name: p.name, horseNums: [...p.pickedHorses] }))
       : [];
 
+    activeRaceStart = { type: 'race_start', raceKey: _raceKey(), meetingSeq: room.meetingSeq, raceIdx, mode: room.mode, raceSeed, humanPlayers, roomBettors, physicsRevision: PHYSICS_REVISION };
     _syncRoomToAll();
-    _broadcast({
-      type: 'race_start',
-      raceIdx,
-      mode: room.mode,
-      raceSeed,
-      humanPlayers,
-      roomBettors
-    }, 1);
+    _broadcast(activeRaceStart, 1);
     return { humanPlayers, roomBettors };
   }
 
@@ -965,26 +1001,29 @@ const HKMultiplayer = (() => {
     if (engine.mode === 'betting') {
       if (now - lastBroadcastMs < 1200) return;
       lastBroadcastMs = now;
-      _broadcast({ type: 'race_clock', t: Math.round(engine.raceClockSec * 100) / 100 }, 0);
+      lastRaceSnapshot = { type: 'race_clock', raceKey: _raceKey(), t: Math.round(engine.raceClockSec * 100) / 100 };
+      _broadcast(lastRaceSnapshot, 0);
       return;
     }
     // 騎師實時對戰模式：每 75ms (~13.3Hz) 廣播精簡快照 (避開公共 Broker 限流，客端配合 60fps 速度推算與本地轉向預測仍極致順滑！)
     if (now - lastBroadcastMs < 75 && engine.phase !== 'finished') return;
     lastBroadcastMs = now;
-    _broadcast({ type: 'race_frame', snap: engine.exportLiveSnapshot() }, 0);
+    lastRaceSnapshot = { type: 'race_frame', raceKey: _raceKey(), snap: engine.exportLiveSnapshot() };
+    _broadcast(lastRaceSnapshot, 0);
   }
 
   function hostBroadcastCommentary(msg, meta) {
     if (role !== 'host') return;
-    _broadcast({ type: 'race_commentary', msg, meta }, 0);
+    _broadcast({ type: 'race_commentary', raceKey: _raceKey(), msg, meta }, 0);
   }
 
   function hostSendFeedback(playerId, category, ev) {
-    _sendToPlayer(playerId, { type: 'race_feedback', category, ev }, 0);
+    _sendToPlayer(playerId, { type: 'race_feedback', raceKey: _raceKey(), category, ev }, 0);
   }
 
-  function hostFinishRace(outcome) {
-    if (role !== 'host' || !room) return;
+  function hostFinishRace(outcome, engine = null) {
+    if (role !== 'host' || !room || room.phase !== 'racing') return;
+    const finalSnap = engine && typeof engine.exportLiveSnapshot === 'function' ? engine.exportLiveSnapshot() : null;
     room.phase = 'results';
 
     if (room.mode === 'jockey' && outcome.jockeyReports) {
@@ -1006,11 +1045,11 @@ const HKMultiplayer = (() => {
 
     // 超精簡完賽封包 (~1.3KB，縮小 90% 防丟包) + 房主本地快取 + 兩次自動備援補發確保 100% 參加者收到！
     const compactOutcome = _packOutcomeForWire(outcome, room.currentRaceIdx);
-    lastFinishedRace = { raceIdx: room.currentRaceIdx, outcome: compactOutcome };
+    lastFinishedRace = { raceIdx: room.currentRaceIdx, outcome: compactOutcome, raceKey: _raceKey(), finalSnap };
 
     _syncRoomToAll();
     const wireRoom = _cleanRoomForWire(room);
-    const finishMsg = { type: 'race_finish', outcome: compactOutcome, room: wireRoom };
+    const finishMsg = { type: 'race_finish', raceKey: _raceKey(), outcome: compactOutcome, finalSnap, room: wireRoom };
     _broadcast(finishMsg, 1);
 
     // 備援重送機制：防止客端剛巧於衝線瞬間網絡閃斷或 Broker 掉包 (客端已去重，不會重複彈出)
@@ -1019,7 +1058,7 @@ const HKMultiplayer = (() => {
     [950, 2600].forEach(delayMs => {
       const tid = setTimeout(() => {
         if (role !== 'host' || !room || room.phase !== 'results' || room.currentRaceIdx !== expectedIdx || !lastFinishedRace) return;
-        _broadcast({ type: 'race_finish', outcome: lastFinishedRace.outcome, room: _cleanRoomForWire(room) }, 1);
+        _broadcast({ type: 'race_finish', raceKey: lastFinishedRace.raceKey, finalSnap: lastFinishedRace.finalSnap, outcome: lastFinishedRace.outcome, room: _cleanRoomForWire(room) }, 1);
       }, delayMs);
       finishRetryTimers.push(tid);
     });
@@ -1029,6 +1068,7 @@ const HKMultiplayer = (() => {
     if (role !== 'host' || !room) return;
     _clearFinishRetries();
     lastFinishedRace = null;
+    activeRaceStart = null; lastRaceSnapshot = null; room.raceKey = null;
     const totalRaces = room._meetingRef ? room._meetingRef.races.length : 8;
     if (nextIdx >= totalRaces) {
       room.dayFinished = true;
@@ -1149,6 +1189,8 @@ const HKMultiplayer = (() => {
     if (!room) return;
     const delta = Math.max(0, Math.round(prizeWon || 0));
     if (role === 'host') {
+      if (room.phase !== 'results' || settledBetPlayers.has(myId)) return;
+      settledBetPlayers.add(myId);
       const me = room.players.find(p => p.id === myId);
       if (me) {
         me.racePrizeDelta = delta;
@@ -1158,19 +1200,19 @@ const HKMultiplayer = (() => {
       }
       _syncRoomToAll();
     } else if (role === 'guest') {
-      _sendToHost({ type: 'report_bet_prize', raceNumber, prizeWon: delta, balance }, 1);
+      _sendToHost({ type: 'report_bet_prize', raceKey: _raceKey(), raceNumber, prizeWon: delta, balance }, 1);
     }
   }
 
   function sendGuestInput(inputObj) {
-    if (role === 'guest') {
-      _sendToHost({ type: 'jockey_input', input: inputObj });
+    if (role === 'guest' && room && room.phase === 'racing' && guestRaceKey === _raceKey()) {
+      _sendToHost({ type: 'jockey_input', raceKey: guestRaceKey, inputSeq: ++guestInputSeq, input: {...inputObj} }, 1);
     }
   }
 
   function sendGuestAction() {
-    if (role === 'guest') {
-      _sendToHost({ type: 'jockey_action' });
+    if (role === 'guest' && room && room.phase === 'racing' && guestRaceKey === _raceKey()) {
+      _sendToHost({ type: 'jockey_action', raceKey: guestRaceKey, inputSeq: ++guestInputSeq, input: remoteProxy ? {...remoteProxy.input} : null }, 1);
     }
   }
 
@@ -1265,7 +1307,8 @@ const HKMultiplayer = (() => {
       },
 
       applySnapshot(snap) {
-        if (!snap) return;
+        if (!snap || !Number.isFinite(snap.t) || !Number.isFinite(snap.er) || (this.lastSnapEr != null && snap.er < this.lastSnapEr) || (this.hostFinished && snap.ph !== 'finished')) return;
+        this.lastSnapEr = snap.er;
         this.lastSnapMs = performance.now();
         const prevPhase = this.phase;
         if (snap.ph === 'finished') {
@@ -1317,25 +1360,29 @@ const HKMultiplayer = (() => {
             runner.isBoxed = Boolean(flags & 2);
             runner.isFatigued = Boolean(flags & 4);
             runner.finished = Boolean(flags & 8);
+            runner.finishTime = Number.isFinite(row[10]) ? row[10] : null;
             runner.laneBlocked = Boolean(flags & 16);
             runner.paceLimited = Boolean(flags & 32);
           }
 
           if (this.phase !== 'countdown') {
-            this.localReplayFrames.push({
-              t: snap.t,
-              phase: snap.ph,
+            const frame = {
+              t: snap.t, phase: snap.ph,
               runners: snap.r.map(row => ({
-                n: row[0], x: row[1], l: row[2], s: row[3], sp: row[4],
-                wb: row[7], wa: row[8],
-                d: (row[9] & 1) ? 1 : 0, b: (row[9] & 2) ? 1 : 0, f: (row[9] & 8) ? 1 : 0
+                n: row[0], x: row[1], l: row[2], s: row[3], sp: row[4], st: row[5], ms: row[6],
+                ft: Number.isFinite(row[10]) ? row[10] : null, wb: row[7], wa: row[8],
+                d: (row[9] & 1) ? 1 : 0, b: (row[9] & 2) ? 1 : 0, f: (row[9] & 8) ? 1 : 0,
+                lc: (row[9] & 16) ? 1 : 0, pc: (row[9] & 32) ? 1 : 0
               }))
-            });
+            };
+            const last = this.localReplayFrames.at(-1);
+            if (!last || frame.t > last.t) this.localReplayFrames.push(frame);
+            else if (frame.t === last.t) this.localReplayFrames[this.localReplayFrames.length-1] = frame;
           }
         }
       },
 
-      exportLocalReplayData(results) {
+      exportLocalReplayData(results, meta = {}) {
         const vehicleMap = {};
         this.runners.forEach(r => {
           if (r.vehicle === 'moto' || r.vehicle === 'f1') vehicleMap[r.horse.number] = r.vehicle;
@@ -1348,7 +1395,10 @@ const HKMultiplayer = (() => {
           betHorseNums: Array.from(betSet),
           frames: this.localReplayFrames,
           events: this.localReplayEvents,
-          winnerTime: results && results[0] ? results[0].finishTime : this.raceClockSec
+          winnerTime: results && results[0] ? results[0].finishTime : this.raceClockSec,
+          engineVersion: 2, physicsRevision: meta.physicsRevision || PHYSICS_REVISION,
+          difficulty: meta.difficulty || 'standard', seed: meta.seed ?? null,
+          marginBasis: 'distance-at-winner-crossing', replaySource: 'network-snapshots'
         };
       },
 
@@ -1454,7 +1504,7 @@ const HKMultiplayer = (() => {
         return this.runners.find(r => r.isPlayer) || null;
       },
       getSortedRunners() {
-        return [...this.runners].sort((a, b) => b.x - a.x);
+        return [...this.runners].sort((a,b) => a.finished && b.finished && Number.isFinite(a.finishTime) && Number.isFinite(b.finishTime) ? a.finishTime-b.finishTime : b.x-a.x);
       },
       getLeader() {
         return this.getSortedRunners()[0];

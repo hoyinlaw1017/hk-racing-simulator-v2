@@ -389,7 +389,8 @@ const HKRaceEngine = (() => {
           Math.round(r.maxStamina * 10) / 10,
           Math.round(r.whipBoostTimer * 100) / 100,
           Math.round(r.whipAnimTimer * 100) / 100,
-          (r.isDrafting ? 1 : 0) | (r.isBoxed ? 2 : 0) | (r.isFatigued ? 4 : 0) | (r.finished ? 8 : 0) | (r.laneBlocked ? 16 : 0) | (r.paceLimited ? 32 : 0)
+          (r.isDrafting ? 1 : 0) | (r.isBoxed ? 2 : 0) | (r.isFatigued ? 4 : 0) | (r.finished ? 8 : 0) | (r.laneBlocked ? 16 : 0) | (r.paceLimited ? 32 : 0),
+          r.finishTime
         ])
       };
     }
