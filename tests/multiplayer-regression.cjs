@@ -35,7 +35,7 @@ async function main(){
   const snap={ph:'running',cd:0,t:50,er:25,rp:1,rv:.5,r:[[1,850,1,17,1,44,100,0,0,32,null],[2,840,2,16,1,50,100,0,0,16,null]]};
   now+=100;h.hostBroadcastFrame({mode:'jockey',phase:'running',exportLiveSnapshot:()=>snap});await flush();assert.equal(g.getRemoteProxy().localReplayFrames.length,1);
   const final={...snap,ph:'finished',t:60,er:30,r:[[1,1001,1,15,1,30,100,0,0,8,59.5],[2,1000,2,15,1,25,100,0,0,8,60]]};
-  const result={results:race.horses.map((horse,i)=>({horse,rank:i+1,finishTime:59.5+i*.5})),jockeyReports:{},replayData:{seed:42,difficulty:'standard',engineVersion:2}};
+  const result={results:race.horses.map((horse,i)=>({horse,rank:i+1,finishTime:59.5+i*.5})),jockeyReports:{},replayData:{seed:42,difficulty:'standard',engineVersion:2,marginBasis:'finish-time-winner-speed-v1',marginReferenceSpeed:19.26}};
   // Independent small synthetic sequence: delayed and stale packets; no race physics.
   const q=g.createRemoteProxy(race,'jockey',g.getMyId(),[],[]);
   const sample=(er,x)=>({ph:'running',cd:0,t:er*2.45,er,rp:1,rv:.5,r:[[1,x,1,16,1,50,100,0,0,0,null],[2,x-1,2,16,1,50,100,0,0,0,null]]});
@@ -51,7 +51,7 @@ async function main(){
   // Restore original race proxy to keep finish/replay test independent.
   const original=g.createRemoteProxy(race,'jockey',g.getMyId(),[],[]);
   original.applySnapshot(snap);
-  h.hostFinishRace(result,{exportLiveSnapshot:()=>final});await flush();assert.equal(finishes,1);assert.equal(outcome.replayData.engineVersion,2);assert.equal(outcome.replayData.frames.at(-1).runners[1].st,25);assert.equal(outcome.replayData.frames.at(-1).runners[1].ft,60);assert.equal(outcome.replayData.seed,42);
+  h.hostFinishRace(result,{exportLiveSnapshot:()=>final});await flush();assert.equal(finishes,1);assert.equal(outcome.replayData.engineVersion,2);assert.equal(outcome.replayData.frames.at(-1).runners[1].st,25);assert.equal(outcome.replayData.frames.at(-1).runners[1].ft,60);assert.equal(outcome.replayData.seed,42);assert.equal(outcome.replayData.marginBasis,'finish-time-winner-speed-v1');assert.equal(outcome.replayData.marginReferenceSpeed,19.26);
   const finishPacket=packets.findLast(p=>p.m.type==='race_finish');clients[0].publish(finishPacket.t,JSON.stringify(finishPacket.m),{qos:1});await flush();assert.equal(finishes,1);
   // Last Will and 30-second interruption in results must not evict anyone.
   const hostTopic=packets.find(p=>p.m.type==='race_finish').t;

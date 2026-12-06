@@ -37,13 +37,14 @@ function simulate(E,race,seed,policy='ai',playback=4,vehicleType='horse') {
   if(frames.some((f,i)=>i&&f.t<=frames[i-1].t))throw Error('Nonmonotonic replay');
   if(frames.some(f=>f.runners.some(r=>r.st< -1e-6||r.st>r.ms+1e-6||(!outcome.replayData.vehicleMap[r.n]&&r.s>19.70001))))throw Error('Invalid telemetry');
   const winT=outcome.results[0].finishTime;
-  const idx=frames.findIndex(f=>f.t>=winT);
-  if(idx<1)throw Error('Missing winner crossing');
-  const before=frames[idx-1],after=frames[idx],alpha=(winT-before.t)/(after.t-before.t);
   const second=outcome.results[1];
-  const a=before.runners.find(r=>r.n===second.horse.number),b=after.runners.find(r=>r.n===second.horse.number);
-  const margin=Math.max(0,race.distance-(a.x+(b.x-a.x)*alpha))/2.45;
-  if(Math.abs(margin-second.lengthsBehind)>1.2)throw Error('Crossing margin inconsistent');
+  const v=outcome.replayData.marginReferenceSpeed;
+  if(!Number.isFinite(v)||v<=0||outcome.replayData.marginBasis!=='finish-time-winner-speed-v1')throw Error('Invalid margin metadata');
+  for(let i=0;i<outcome.results.length;i++){
+    const r=outcome.results[i];
+    if(Math.abs(r.lengthsBehind-Math.max(0,r.finishTime-winT)*v/2.45)>1e-9)throw Error('Time margin inconsistent');
+    if(i&&r.lengthsBehind<outcome.results[i-1].lengthsBehind)throw Error('Margin order inverted');
+  }
   const ai=e.runners.filter(r=>!r.isPlayer);
   return {winner:outcome.results[0].horse.number,time:winT,margin:second.lengthsBehind,playerRank:outcome.results.find(r=>r.horse.number===player).rank,aiStamina:ai.reduce((a,r)=>a+r.stamina/r.maxStamina,0)/ai.length,spread:outcome.results.at(-1).finishTime-winT,style:outcome.results[0].horse.style.id,times:outcome.results.map(r=>r.finishTime),order:outcome.results.map(r=>r.horse.number)};
 }

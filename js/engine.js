@@ -125,7 +125,6 @@ const HKRaceEngine = (() => {
       this.isPhotoFinish = false;
       this.photoSnapshotTaken = false;
       this.finishOrder = [];
-      this._winnerCrossing = null;
       this.particles = [];
 
       // 賽事重播關鍵影格錄製 (約 12.5 fps 採樣，重播時 60fps 線性插值)
@@ -922,13 +921,6 @@ const HKRaceEngine = (() => {
         }
       }
 
-      // Store every runner's position at the earliest nose crossing, before
-      // post-finish deceleration can corrupt margins. Same-tick ties use interpolation.
-      if (!this._winnerCrossing && this.finishOrder.length) {
-        const winner = [...this.finishOrder].sort((a,b) => a.finishTime - b.finishTime)[0];
-        const alpha = clamp((winner.finishTime - (this.raceClockSec - simDt)) / simDt, 0, 1);
-        this._winnerCrossing = new Map(this.runners.map(r => [r, Math.max(0, dist - lerp(before.get(r).x, r.x, alpha)) / HORSE_LENGTH_M]));
-      }
       if (this.milestones.boxedWarnTimer > 0) {
         this.milestones.boxedWarnTimer -= clampedDt;
       }
@@ -1244,10 +1236,11 @@ const HKRaceEngine = (() => {
       const winner = this.finishOrder[0];
       const second = this.finishOrder[1];
 
-      // 計算與冠軍馬位差距
+      // One positive reference speed for the entire field; trailing runners can overtake after the winner crosses.
+      const marginReferenceSpeed=Number.isFinite(winner.finishSpeed)&&winner.finishSpeed>0?winner.finishSpeed:16;
       const results = this.finishOrder.map((r, idx) => {
         const dt = r.finishTime - winner.finishTime;
-        const lengthsBehind = idx === 0 ? 0 : (this._winnerCrossing?.get(r) ?? (dt * (winner.finishSpeed || 16) / HORSE_LENGTH_M));
+        const lengthsBehind = idx === 0 ? 0 : Math.max(0,dt) * marginReferenceSpeed / HORSE_LENGTH_M;
         return {
           rank: idx + 1,
           horse: r.horse,
@@ -1367,7 +1360,8 @@ const HKRaceEngine = (() => {
           seed: this.seed,
           inputEvents: this.replayInputs,
           inputEventsDropped: this.replayInputsDropped,
-          marginBasis: 'distance-at-winner-crossing'
+          marginBasis: 'finish-time-winner-speed-v1',
+          marginReferenceSpeed
         }
       });
     }

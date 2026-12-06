@@ -194,6 +194,8 @@ const HKMultiplayer = (() => {
       jockeyReports: outcome.jockeyReports || {},
       engineVersion: outcome.replayData?.engineVersion || 2,
       physicsRevision: PHYSICS_REVISION,
+      marginBasis: outcome.replayData?.marginBasis || 'distance-at-winner-crossing',
+      marginReferenceSpeed: outcome.replayData?.marginReferenceSpeed ?? null,
       difficulty: outcome.replayData?.difficulty ?? (room.mode === 'jockey' ? 'standard' : 'not-applicable'),
       seed: outcome.replayData?.seed ?? activeRaceStart?.raceSeed ?? null
     };
@@ -1447,7 +1449,7 @@ const HKMultiplayer = (() => {
           winnerTime: results && results[0] ? results[0].finishTime : this.raceClockSec,
           engineVersion: 2, physicsRevision: meta.physicsRevision || PHYSICS_REVISION,
           difficulty: meta.difficulty || 'standard', seed: meta.seed ?? null,
-          marginBasis: 'distance-at-winner-crossing', replaySource: 'network-snapshots',
+          marginBasis: meta.marginBasis || 'distance-at-winner-crossing', marginReferenceSpeed: meta.marginReferenceSpeed ?? null, replaySource: 'network-snapshots',
           networkStats: {...this.networkStats}
         };
       },
