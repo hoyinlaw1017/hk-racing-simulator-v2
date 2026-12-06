@@ -257,3 +257,146 @@
 ```
 
 重跑 `node tests/ai-balance-replays.cjs` 或 `node tests/ai-balance-replays.cjs jockey`，單次只跑新版。未進行 Firebase 存取。
+
+## 第二輪：馬匹差異轉換校準（ai2）
+保留基準75速度／90騎師／122磅、75耐力的物理值；速度斜率0.026→0.021、騎師0.011→0.009、負磅0.025→0.020，耐力容量斜率1.15→0.98、消耗效率差異0.34→0.29。非依名次調整，不改馬匹資料、場地適性、19.7m/s上限或碰撞。第二輪9場，以第一輪相同種子與腳本已記錄結果作對照，合計27場物理模擬。仍未完成真人及跨場地驗收。
+```json
+{
+  "next": [
+    {
+      "n": 2,
+      "mode": "all",
+      "margin": 0.818,
+      "winner": 3,
+      "time": 83.612,
+      "boxed": 0,
+      "aiReserve": 13.13,
+      "last": 41.15,
+      "playerRank": null,
+      "playerMargin": null,
+      "playerReserve": null
+    },
+    {
+      "n": 4,
+      "mode": "all",
+      "margin": 6.208,
+      "winner": 2,
+      "time": 143.909,
+      "boxed": 0,
+      "aiReserve": 11.42,
+      "last": 105.03,
+      "playerRank": null,
+      "playerMargin": null,
+      "playerReserve": null
+    },
+    {
+      "n": 5,
+      "mode": "all",
+      "margin": 7.997,
+      "winner": 10,
+      "time": 70.865,
+      "boxed": 0,
+      "aiReserve": 13.29,
+      "last": 19,
+      "playerRank": null,
+      "playerMargin": null,
+      "playerReserve": null
+    },
+    {
+      "n": 6,
+      "mode": "all",
+      "margin": 7.628,
+      "winner": 8,
+      "time": 83.455,
+      "boxed": 0,
+      "aiReserve": 13.43,
+      "last": 44.99,
+      "playerRank": null,
+      "playerMargin": null,
+      "playerReserve": null
+    },
+    {
+      "n": 7,
+      "mode": "all",
+      "margin": 1.071,
+      "winner": 8,
+      "time": 94.28,
+      "boxed": 0,
+      "aiReserve": 15.48,
+      "last": 57.7,
+      "playerRank": null,
+      "playerMargin": null,
+      "playerReserve": null
+    },
+    {
+      "n": 8,
+      "mode": "all",
+      "margin": 8.566,
+      "winner": 9,
+      "time": 120.013,
+      "boxed": 0,
+      "aiReserve": 13.76,
+      "last": 46.77,
+      "playerRank": null,
+      "playerMargin": null,
+      "playerReserve": null
+    }
+  ],
+  "jn": [
+    {
+      "n": 5,
+      "mode": "jockey",
+      "margin": 7.997,
+      "winner": 10,
+      "time": 70.865,
+      "boxed": 0,
+      "aiReserve": 13.33,
+      "last": 20.47,
+      "playerRank": 10,
+      "playerMargin": 20.47,
+      "playerReserve": 50.6
+    },
+    {
+      "n": 6,
+      "mode": "jockey",
+      "margin": 7.628,
+      "winner": 8,
+      "time": 83.455,
+      "boxed": 0,
+      "aiReserve": 13.35,
+      "last": 44.46,
+      "playerRank": 8,
+      "playerMargin": 19.95,
+      "playerReserve": 43.07
+    },
+    {
+      "n": 8,
+      "mode": "jockey",
+      "margin": 8.526,
+      "winner": 9,
+      "time": 120.013,
+      "boxed": 0,
+      "aiReserve": 13.5,
+      "last": 46.81,
+      "playerRank": 6,
+      "playerMargin": 21.78,
+      "playerReserve": 39.76
+    }
+  ],
+  "metrics": {
+    "allMargin": [
+      8.204666666666666,
+      6.683333333333333,
+      5.381333333333334
+    ],
+    "jockeyMargin": [
+      13.966333333333333,
+      10.513,
+      8.050333333333333
+    ],
+    "jockeyRank": 8,
+    "allLast": 52.44,
+    "allReserve": 13.418333333333335
+  }
+}
+```

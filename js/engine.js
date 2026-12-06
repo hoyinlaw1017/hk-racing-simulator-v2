@@ -249,7 +249,7 @@ const HKRaceEngine = (() => {
         const startLane = ((horse.draw - 1) / Math.max(1, numHorses - 1)) * (NUM_LANES - 1.4) + 0.2;
 
         // 計算馬匹最高基準速度 (與賽前四維參數及沙圈狀態高度一致！)
-        const weightPenalty = (horse.weight - 122) * 0.025;
+        const weightPenalty = (horse.weight - 122) * 0.020;
         const paddockSpdMult = (horse.paddock && typeof horse.paddock.speedMult === 'number')
           ? horse.paddock.speedMult
           : (1 + ((horse.paddock && horse.paddock.bonus) || 0) * 0.003);
@@ -258,9 +258,9 @@ const HKRaceEngine = (() => {
           : (1 + ((horse.paddock && horse.paddock.bonus) || 0) * 0.025);
 
         const baseTopSpeed =
-          16.00 +
-          (horse.stats.speed - 60) * 0.026 +
-          (horse.jockey.skill - 80) * 0.011 -
+          16.50 +
+          (horse.stats.speed - 75) * 0.021 +
+          (horse.jockey.skill - 90) * 0.009 -
           weightPenalty;
 
         // 外隊馬匹採用隱藏香港場地適性 (刺客黑馬爆發 vs 水土不服到此一遊)；本地馬沿用透明場地/掛牌適性
@@ -282,8 +282,8 @@ const HKRaceEngine = (() => {
         // Soft knee preserves distinctions while avoiding multiplicative collapse.
         const conditionEnergy = rawCombined < 0.90 ? 0.90 + (rawCombined - 0.90) * 0.35 : rawCombined;
         const energyStress = clamp((1 - goingEnergy) * 8 + (1 - adaptEnergy) * 6 + Math.max(0, 1 - paddockStamMult) * 2, 0, 1);
-        let maxStamina = (100 + (horse.stats.stamina - 75) * 1.15) * conditionEnergy * clamp(1 - (horse.weight - 122) * 0.003, 0.90, 1.08);
-        let stamEff = Math.max(0.76, Math.min(1.18, 1.14 - ((horse.stats.stamina - 60) / 38) * 0.34));
+        let maxStamina = (100 + (horse.stats.stamina - 75) * 0.98) * conditionEnergy * clamp(1 - (horse.weight - 122) * 0.003, 0.90, 1.08);
+        let stamEff = Math.max(0.76, Math.min(1.18, 1.0057894736842106 - ((horse.stats.stamina - 75) / 38) * 0.29));
         // 加速度與爆發力
         let accelPower = 0.85 + (horse.stats.accel - 60) * 0.016;
         // 臨場正常浮動 (±2%) + 11% 真實爆冷火花 (讓大熱與大勇馬表現可靠，同時保留真實賽馬爆冷魅力！)
@@ -1389,7 +1389,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '2.5.0-ai1',
+          physicsRevision: '2.5.0-ai2',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,

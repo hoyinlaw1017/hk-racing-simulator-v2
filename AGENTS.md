@@ -29,3 +29,5 @@
 - 最終累計馬位必須與精確完成時間排序一致；統一參考速度換算，不可使用頭馬衝線瞬間的其他馬匹位置作最終賽果。聯機保留房主實際 marginBasis 與參考速度。歷史重播不追溯改寫。
 
 - AI balance 2.5.0-ai1: predictive traffic and common stamina budget; no rubber band, artificial gap cap or editing horse ratings. New MQTT version namespace for incompatible deterministic physics. Limit tests per prior budget, use replay-derived fixtures, compare both modes; no cloud reads.
+
+- AI2 calibration: compress speed/weight/jockey and stamina slopes around unchanged representative baselines, no rank-dependent boosts. Engine and MQTT revision 2.5.0-ai2.
