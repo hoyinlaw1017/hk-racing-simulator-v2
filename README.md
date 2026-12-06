@@ -1,4 +1,4 @@
-# 香江駿馬 V3.1 Cloud Alpha
+# 香江駿馬 V3.1.1 Cloud Alpha
 
 **獨立 V3 開發分支。** V3.1 永久馬匹與低用量雲端存檔，詳見 [V3.1 指南](docs/v3.1-catalog.md)。 Firebase Authentication、Firestore 官方設定及 UID 私有雲端存檔基礎。維持 V2 賽馬物理及 MQTT 同步；V3 MQTT 通道獨立，防止與 V2 混房。詳見 [Firebase 設定指南](docs/firebase-v3.md)。
 
@@ -217,3 +217,7 @@
 
 ### 本地馬匹庫擴充（150匹）
 原64匹保留，按HKJC 2026-12-03評分資料新增86匹；詳見 [名單、資料來源及遷移說明](docs/hkjc-roster-150.md)。
+
+
+### V3.1.1 App Check 安全更新
+以 reCAPTCHA Enterprise（Fraud Defense）為 App Check provider，初始化於 Auth/Firestore 之前，沿用既有 SDK 版本；無新增 Firestore 文件、輪詢或每場驗證。先在 Firebase Console 註冊 Web App，再部署、監察有效請求，確認後才啟用 Firestore enforcement。詳見 [App Check 設定及驗收](docs/app-check-v3.1.1.md)。

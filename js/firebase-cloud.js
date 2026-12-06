@@ -10,13 +10,22 @@ const HKCloud = (()=>{
   "measurementId": "G-DB5M5QL2LY"
 };
   const sdk='https://www.gstatic.com/firebasejs/13.4.0/';
+  // Public score-based reCAPTCHA Enterprise site key; never put a private key here.
+  const appCheckSiteKey='6LfwN0AuAAAAABjYKZ3kauCO46Uk7c-55C1INzq1';
   let api=null,auth=null,db=null,starting=null;
   const bytes=s=>new TextEncoder().encode(s).length;
   const ensure=(ok,msg)=>{if(!ok)throw Error(msg);};
   async function init(){
     if(!starting)starting=(async()=>{
-      const [app,a,d]=await Promise.all([import(sdk+'firebase-app.js'),import(sdk+'firebase-auth.js'),import(sdk+'firebase-firestore.js')]);
-      const instance=app.initializeApp(config); auth=a.getAuth(instance);db=d.getFirestore(instance);api={...a,...d};
+      const [app,a,d,ac]=await Promise.all([import(sdk+'firebase-app.js'),import(sdk+'firebase-auth.js'),import(sdk+'firebase-firestore.js'),import(sdk+'firebase-app-check.js')]);
+      const instance=app.initializeApp(config);
+      // Initialize before Auth/Firestore; SDK obtains and caches tokens.
+      // Let the Console TTL control refresh frequency. No manual token requests or polling.
+      ac.initializeAppCheck(instance,{
+        provider:new ac.ReCaptchaEnterpriseProvider(appCheckSiteKey),
+        isTokenAutoRefreshEnabled:true
+      });
+      auth=a.getAuth(instance);db=d.getFirestore(instance);api={...a,...d};
       await auth.authStateReady();
       return auth.currentUser;
     })();

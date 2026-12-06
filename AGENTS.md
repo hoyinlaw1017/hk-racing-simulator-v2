@@ -19,3 +19,5 @@
 - V3 開發限於 feature/v3-cloud，不直接合併 V2 main。Firebase Rules 預設拒絕；admins 由 Console 建立，前端不可自授權。玩家雲端存檔為本人可改的私人遊戲資料，不是官方排行榜或可信派彩。不得每幀寫入 Firestore。非同步儲存錯誤或版本衝突應停止自動同步，不覆蓋較新存檔。
 
 - V3.1 Spark優先：官方設定採單一版本文件，無逐馬讀寫、每幀寫入或Firestore輪詢。自動存檔同頁面成功同步至少60秒間隔，手動儲存可提早同步，保留未同步標記。個人模擬賽果不得更新全網生涯。
+
+- V3 App Check 使用 reCAPTCHA Enterprise 公開 Site Key，禁止提交 Secret Key、Service Account、debug token。只初始化一次；不得每次下注/賽事/畫面更新手動刷新 token。Spark 優先：Console TTL 建議1日、風險門檻0.5，先監察再由管理員啟用 enforcement；不得自動開通計費或放寬 Security Rules。正常使用、低評分誤判與評估用量須實際驗收。
