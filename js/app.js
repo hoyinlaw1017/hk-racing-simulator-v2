@@ -2072,7 +2072,7 @@
         onFinish: (outcome) => {
           state.localMpReplayData = outcome.replayData;
           if (!state.pendingMpOutcome) { HKMultiplayer.requestFinishSync(); return; }
-          const finalOutcome = { ...state.pendingMpOutcome, replayData: outcome.replayData };
+          const finalOutcome = { ...state.pendingMpOutcome, replayData: { ...outcome.replayData, marginBasis: state.pendingMpOutcome.marginBasis || 'distance-at-winner-crossing', marginReferenceSpeed: state.pendingMpOutcome.marginReferenceSpeed ?? null } };
           if (state.finishFallbackTimer) clearTimeout(state.finishFallbackTimer);
           state.finishFallbackTimer = setTimeout(() => {
             state.finishFallbackTimer = null;
@@ -2813,6 +2813,8 @@
         name: r.horse ? r.horse.name : r.name,
         jockeyName: r.humanPlayerName || (r.horse && r.horse.jockey ? r.horse.jockey.name : ''),
         timeStr: r.timeStr,
+        ...(Number.isFinite(r.finishTime)?{finishTime:r.finishTime}:{}),
+        ...(Number.isFinite(r.lengthsBehind)?{lengthsBehind:r.lengthsBehind}:{}),
         marginStr: r.marginStr
       })) : null,
       replayData: {
@@ -2831,7 +2833,8 @@
         ...(rd.networkStats ? {networkStats: rd.networkStats} : {}),
         seed: rd.seed ?? null,
         ...(Array.isArray(rd.inputEvents) ? { inputEvents: rd.inputEvents, inputEventsDropped: rd.inputEventsDropped || 0 } : {}),
-        marginBasis: rd.marginBasis || 'legacy'
+        marginBasis: rd.marginBasis || 'legacy',
+        ...(Number.isFinite(rd.marginReferenceSpeed)?{marginReferenceSpeed:rd.marginReferenceSpeed}:{})
       }
     };
   }
@@ -3250,7 +3253,7 @@
           state.viewingRaceIdx = outcome.raceIdx;
           state.race = state.meeting.races[outcome.raceIdx];
         }
-        if (state.mode === 'betting' && state.localMpReplayData) outcome = {...outcome, replayData: state.localMpReplayData};
+        if (state.mode === 'betting' && state.localMpReplayData) outcome = {...outcome, replayData: {...state.localMpReplayData, marginBasis:outcome.marginBasis || 'distance-at-winner-crossing', marginReferenceSpeed:outcome.marginReferenceSpeed ?? null}};
         state.pendingMpOutcome = outcome;
 
         // 1. 公眾下注模式：讓客端本地 60fps 確定性引擎自然跑過終點線再顯示賽果 (略微加速追趕，僅設 6.5 秒防分頁凍結保險)

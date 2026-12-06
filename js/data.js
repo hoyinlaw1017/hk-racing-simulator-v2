@@ -1061,6 +1061,7 @@ const HKData = (() => {
 
   // 馬位距離轉香港術語
   function formatMargin(lengths) {
+    if (lengths === 0) return '0馬位';
     if (lengths <= 0.08) return '鼻位';
     if (lengths <= 0.22) return '短馬頭位';
     if (lengths <= 0.38) return '馬頭位';
@@ -1069,6 +1070,7 @@ const HKData = (() => {
     if (lengths <= 1.15) return '1馬位';
     if (lengths <= 1.4)  return '1-1/4馬位';
     if (lengths <= 1.65) return '1-1/2馬位';
+    if (lengths <= 1.875) return '1-3/4馬位';
     if (lengths <= 2.15) return '2馬位';
     return `${lengths.toFixed(1)}馬位`;
   }
