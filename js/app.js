@@ -8,8 +8,35 @@
   let SESSION_SAVE_KEY = 'hk_racing_sim_session_v3:guest';
   const CLOUD_MIN_INTERVAL=60000;
   let cloudUid=null,cloudRevision=null,cloudBusy=false,cloudAuto=false,cloudTimer=null,cloudDirty=false,lastCloudWrite=0,lastCloudSignature=null;
+  let officialBusy=false;
+  function renderOfficialStatus(){
+    const el=$('official-config-status');if(!el)return;
+    const info=HKData.getPublicConfigInfo(),rev=state.meeting?.configRevision;
+    const fresh=['firebase','firebase-empty'].includes(info.source);
+    const source={firebase:'Firebase', 'firebase-empty':'Firebase（尚未發布）',cache:'本機快取',stale:'上次官方資料',network:'內建設定檔',builtin:'內建資料'}[info.source]||info.source;
+    el.textContent=(officialBusy?'更新官方資料中…':(fresh?'官方資料：':'⚠ 官方資料未確認最新：')+source+' · '+info.revision)+(rev?'｜本賽日：'+rev:'')+(state.meeting&&rev!==info.revision?'（下個新賽日生效）':'');
+    el.title=info.error||'官方資料版本與玩家存檔版本獨立';
+    const b=$('btn-refresh-official');if(b)b.disabled=officialBusy;
+  }
+  async function prepareOfficial({manual=false,allowPodium=false}={}){
+    if(officialBusy||cloudBusy||isMpGuest()||getCurrentRace()?.status==='racing'||(!manual&&!allowPodium&&isMpSettingsLocked()))return false;
+    const before=state.meeting,room=HKMultiplayer.getRoom()?.code||null,idx=state.currentRaceIdx;
+    officialBusy=true;renderOfficialStatus();
+    try{
+      const info=await HKData.loadPublicConfig();
+      document.documentElement.dataset.configRevision=info.revision;
+      populateMeetingSelects();
+      if(before!==state.meeting||idx!==state.currentRaceIdx||room!==(HKMultiplayer.getRoom()?.code||null)||isMpGuest()||getCurrentRace()?.status==='racing'||(!manual&&!allowPodium&&isMpSettingsLocked()))return false;
+      if(!['firebase','firebase-empty'].includes(info.source)){
+        if(manual){alert('未能確認最新官方資料：'+(info.error||info.source)+'。現有賽日不變。');return false;}
+        return confirm('未能讀取最新官方資料，可能使用舊版本／內建資料。是否仍然建立新賽日？');
+      }
+      return true;
+    }catch(e){alert('官方資料更新失敗：'+e.message);return false;}
+    finally{officialBusy=false;renderOfficialStatus();}
+  }
   function cloudStatus(msg){const el=$('cloud-status');if(el)el.textContent=msg;}
-  function cloudSafe(){return !isMpRoom() && !(state.engine && state.engine.phase!=='finished' && $('view-race')?.classList.contains('active'));}
+  function cloudSafe(){return !officialBusy&&!isMpRoom() && !(state.engine && state.engine.phase!=='finished' && $('view-race')?.classList.contains('active'));}
   const pendingKey=()=>'hk_racing_cloud_pending_v3:'+cloudUid;
   function pending(){try{return JSON.parse(localStorage.getItem(pendingKey())||'null');}catch(_){return null;}}
   function markPending(){try{localStorage.setItem(pendingKey(),JSON.stringify({revision:cloudRevision}));}catch(_){}}
@@ -65,6 +92,7 @@
         location.reload();
       }catch(e){cloudStatus('登入／登出失敗：'+e.message);}
     });
+    $('btn-refresh-official').addEventListener('click',()=>prepareOfficial({manual:true}));
     $('btn-cloud-save').addEventListener('click',()=>uploadCloud(true));
     $('btn-cloud-load').addEventListener('click',()=>{if(confirm('以雲端版本取代目前進度？建議先匯出本機備份。'))fetchCloudSave(true);});
   }
@@ -333,6 +361,7 @@
     initVoiceSystem();
     initMultiplayerSystem();
     bindEvents();
+    for(const type of ['click','change','submit','keydown','pointerdown'])document.addEventListener(type,e=>{if(officialBusy){e.preventDefault();e.stopImmediatePropagation();}},true);
     syncViewModeUI();
     // 啟動時自動回復上次未完成的賽馬日、餘額、過關單及遊玩進度，關閉網頁絕不重置！
     if (!restoreSavedSession()) {
@@ -343,6 +372,7 @@
     bindCloudControls();
     if(cloudUid){$('btn-cloud-login').textContent='登出 Google';$('btn-cloud-save').disabled=false;$('btn-cloud-load').disabled=false;await fetchCloudSave();}
     else cloudStatus('訪客模式（本機）；登入 Google 可使用雲端存檔');
+    renderOfficialStatus();
     checkInviteUrlParam();
   }
 
@@ -551,6 +581,11 @@
 
   // 展開全新香港賽馬會賽馬日 (8 場完整真實賽程)
   function startNewMeeting(templateId = 'hkir', persist = true) {
+    let nextMeeting;
+    try{nextMeeting=HKData.generateRaceMeeting(templateId,state.profile.raceNumber||1);}
+    catch(e){alert('未能建立新賽日：'+e.message);return false;}
+    // Generate and validate before discarding the old meeting or refunding tickets.
+    templateId=nextMeeting.templateId;
     if (typeof HKCommentary !== 'undefined') HKCommentary.stop();
     closeReplayModal();
     refundAllTickets(true); // 退還未開跑之單場注單及尚未開跑的過關單
@@ -559,7 +594,7 @@
     const sel = $('select-meeting');
     if (sel) sel.value = templateId;
 
-    state.meeting = HKData.generateRaceMeeting(templateId, state.profile.raceNumber || 1);
+    state.meeting = nextMeeting;
     state.currentRaceIdx = 0;
     state.viewingRaceIdx = 0;
     state.allUpDraftLegs = [];
@@ -570,6 +605,7 @@
 
     viewRaceByIndex(0, true);
     if (persist) saveSessionState();
+    renderOfficialStatus();return true;
   }
 
   // ==================== 國際一級賽外隊馬匹：策騎權買起 & 熟練騎師邀請系統 ====================
@@ -802,13 +838,14 @@
   }
 
   // 進入本日下一場賽事 (若 8 場已全部跑完則展開下一賽馬日；聯機房主同步推進或開頒獎台)
-  function advanceToNextRace() {
+  async function advanceToNextRace() {
+    if(officialBusy)return;
     if (isMpGuest()) {
       alert('請等待房主切換至下一場賽事！');
       return;
     }
     if (!state.meeting) {
-      startNewMeeting(state.meetingTemplateId);
+      if(await prepareOfficial())startNewMeeting(state.meetingTemplateId);
       return;
     }
     if (isMpHost()) {
@@ -837,7 +874,8 @@
       viewRaceByIndex(state.currentRaceIdx, true);
       saveSessionState();
     } else {
-      // 全日 8 場完賽，輪換下一個經典賽馬日
+      // 全日完賽，讀取一次最新官方設定後才建立下一賽日。
+      if(!await prepareOfficial())return;
       const templates = HKData.MEETING_TEMPLATES;
       const curIdx = templates.findIndex(t => t.id === state.meetingTemplateId);
       const nextTpl = templates[(curIdx + 1) % templates.length];
@@ -1096,6 +1134,7 @@
   }
 
   function updateTopbar() {
+    renderOfficialStatus();
     const bal = getActiveBalance();
     const inRoom = isMpRoom();
     const locked = isMpSettingsLocked();
@@ -1469,11 +1508,12 @@
       { label: '🚀 爆發', val: h.stats.accel, color: '#f59e0b' },
       { label: '🔔 出閘', val: h.stats.gate, color: '#38bdf8' }
     ];
-    $('insp-stats').innerHTML = statDefs.map(s => `
+    const baseKeys=['speed','stamina','accel','gate'];
+    $('insp-stats').innerHTML = (h.baseStats?'<p class="muted" style="font-size:12px">基礎能力（後台）／臨場能力（本賽事）</p>':'')+statDefs.map((s,i) => `
       <div class="stat-row">
         <span>${s.label}</span>
         <div class="stat-track"><div class="stat-fill" style="width:${s.val}%;background:${s.color}"></div></div>
-        <strong>${s.val}</strong>
+        <strong>${s.val}${Number.isFinite(h.baseStats?.[baseKeys[i]])?' <small title="基礎能力">(基礎 '+h.baseStats[baseKeys[i]]+')</small>':''}</strong>
       </div>
     `).join('');
 
@@ -1976,6 +2016,7 @@
 
   // ==================== 賽事啟動與實時動畫循環 ====================
   function startRace() {
+    if(officialBusy)return;
     if (isMpGuest()) {
       alert('請等待房主按下開始賽事！你可以先按「我已準備就緒」。');
       return;
@@ -3741,7 +3782,7 @@
     });
 
     // 賽馬日切換 & 重新編排新賽日 (聯機模式同樣受第 1 場開跑鎖定保護！)
-    $('select-meeting').addEventListener('change', (e) => {
+    $('select-meeting').addEventListener('change', async (e) => {
       const curRace = getCurrentRace();
       if (curRace && curRace.status === 'racing') return;
       if (isMpSettingsLocked()) {
@@ -3752,14 +3793,16 @@
         return;
       }
       HKSound.playClick();
-      startNewMeeting(e.target.value);
+      const requested=e.target.value;
+      if(!await prepareOfficial()){e.target.value=state.meetingTemplateId;return;}
+      if(!startNewMeeting(requested)){e.target.value=state.meetingTemplateId;return;}
       if (isMpHost()) {
         state.mpBalance = 10000;
-        HKMultiplayer.hostUpdateSettings({ meetingTemplateId: e.target.value, meeting: state.meeting });
+        HKMultiplayer.hostUpdateSettings({ meetingTemplateId: state.meetingTemplateId, meeting: state.meeting });
       }
     });
 
-    $('btn-new-race').addEventListener('click', () => {
+    $('btn-new-race').addEventListener('click', async () => {
       const curRace = getCurrentRace();
       if (curRace && curRace.status === 'racing') return;
       if (isMpSettingsLocked()) {
@@ -3769,7 +3812,8 @@
         return;
       }
       HKSound.playClick();
-      startNewMeeting(state.meetingTemplateId);
+      if(!await prepareOfficial())return;
+      if(!startNewMeeting(state.meetingTemplateId))return;
       if (isMpHost()) {
         state.mpBalance = 10000;
         HKMultiplayer.hostUpdateSettings({ meetingTemplateId: state.meetingTemplateId, meeting: state.meeting });
@@ -3809,15 +3853,16 @@
       const mode = state.mpCreateMode;
       $('btn-mp-create').disabled = true;
       try {
+        if(!await prepareOfficial())return;
         saveAllProgress(); // 進入聯機前先自動保存單人進度，離房後無縫還原！
         state.mode = mode;
         state.mpBalance = 10000;
         state.mpMyReady = true;
-        startNewMeeting(tplId, false);
+        if(!startNewMeeting(tplId,false))return;
         const rm = await HKMultiplayer.createRoom({
           playerName: nick,
           mode,
-          meetingTemplateId: tplId,
+          meetingTemplateId: state.meetingTemplateId,
           initialMeeting: state.meeting
         });
         const me = rm.players.find(p => p.id === HKMultiplayer.getMyId());
@@ -3912,18 +3957,21 @@
       });
     });
 
-    $('btn-podium-new-day').addEventListener('click', () => {
+    $('btn-podium-new-day').addEventListener('click', async () => {
       if (!isMpHost()) return;
       HKSound.playBetConfirm();
       const nextTpl = $('podium-next-meeting').value;
       const nextMode = state.mpPodiumMode;
+      if(!await prepareOfficial({allowPodium:true}))return;
+      if(!isMpHost()||!HKMultiplayer.getRoom()?.dayFinished)return;
+      if(!startNewMeeting(nextTpl))return;
       state.mode = nextMode;
       state.mpBalance = 10000;
       $('modal-podium').classList.add('hidden');
-      startNewMeeting(nextTpl);
+      viewRaceByIndex(0,true);
       HKMultiplayer.hostUpdateSettings({
         mode: nextMode,
-        meetingTemplateId: nextTpl,
+        meetingTemplateId: state.meetingTemplateId,
         meeting: state.meeting
       });
       updateTopbar();

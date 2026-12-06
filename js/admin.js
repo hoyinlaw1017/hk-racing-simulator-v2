@@ -143,7 +143,9 @@
 
   function refreshPublicationStatus(){
     const info=HKData.getPublicConfigInfo();
-    $('public-config-status').textContent='官方版本：'+info.revision+'｜來源：'+info.source+'｜草稿固定賽日：'+(info.fixedIds.join('、')||'無');
+    $('public-config-status').textContent='已載入官方版本：'+info.revision+'｜來源：'+info.source+'｜草稿固定賽日：'+(info.fixedIds.join('、')||'無');
+    const draft=HKData.loadAdminConfig();
+    $('public-draft-status').textContent=draft?.baseRevision===info.revision?'本機草稿已儲存，尚未全網發布。':'尚無待發布的已儲存草稿。';
     const sel=$('public-fixed-remove');sel.replaceChildren();
     for(const id of info.fixedIds){const opt=document.createElement('option');opt.value=id;opt.textContent=id;sel.appendChild(opt);}
     $('btn-public-remove').disabled=!info.fixedIds.length;
@@ -156,11 +158,12 @@
       try{
         const info=HKData.getPublicConfigInfo();
         if(!['firebase','firebase-empty'].includes(info.source))throw Error('未讀取 Firestore 官方資料，請確認 Rules 及連線後重新整理');
+        if(JSON.stringify(state.localHorses)!==JSON.stringify(HKData.getLocalCatalog())||JSON.stringify(state.overseas)!==JSON.stringify(HKData.getOverseasCatalog())||JSON.stringify(state.meetings)!==JSON.stringify(HKData.MEETING_TEMPLATES))throw Error('有尚未儲存的編輯，請先儲存相關分頁草稿，再發布');
         const doc=JSON.parse(HKData.getPublicationJSON());
         if(!confirm('確定向全網發布此已儲存草稿？'))return;
         await HKCloud.publishOfficial(doc,info.source==='firebase-empty'?null:info.revision);
-        await HKData.loadPublicConfig();syncFromHKData();renderMeetingSidebar();renderMeetingEditor();renderOverseasTable();renderLocalHorsesGrid();refreshPublicationStatus();
-        showToast('✅ 已發布至 Firestore；玩家重新載入並開始新賽日後生效');
+        HKData.acceptPublishedConfig(doc);syncFromHKData();renderMeetingSidebar();renderMeetingEditor();renderOverseasTable();renderLocalHorsesGrid();refreshPublicationStatus();
+        showToast('✅ 已發布至 Firestore；新版玩家開始新賽日時自動更新官方資料');
       }catch(e){showToast(e.message,true);}
       finally{btn.disabled=false;}
     });
@@ -571,6 +574,7 @@
         return;
       }
       if(!HKData.saveAdminConfig({ overseasRaiders: clean })){showToast('草稿驗證或儲存失敗',true);return;}
+      state.overseas=HKData.getOverseasCatalog();renderOverseasTable();
       refreshPublicationStatus();
       showToast(`✅ 已儲存 ${clean.length} 匹國際外隊馬匹草稿，待全網發布。`);
     });
@@ -597,7 +601,7 @@
   }
   function bindProfileFields(root,h){
     root.querySelectorAll('[data-pf]').forEach(el=>el.addEventListener('change',()=>{
-      const k=el.dataset.pf;if(k==='active'){h.active=el.checked;updateCounts();return;}
+      $('public-draft-status').textContent='有未儲存的修改，請先儲存草稿。';const k=el.dataset.pf;if(k==='active'){h.active=el.checked;updateCounts();return;}
       if(el.type==='number'){const n=Number(el.value);if(!Number.isInteger(n)||n<Number(el.min)||n>Number(el.max)){el.value=h.stats?.[k]??h[k];showToast('數值超出範圍',true);return;}if(Object.prototype.hasOwnProperty.call(h.stats,k))h.stats[k]=n;else h[k]=n;}else h[k]=el.value;
     }));
   }

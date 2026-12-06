@@ -750,6 +750,15 @@ const HKData = (() => {
   }
 
   // 生成單場完整賽事與馬匹排位表 (支援傳入 HKJC 官方賽程規格 spec 與同日輪替紀錄 meetingContext)
+  function effectiveHorseStats(profile,jockey,paddock,distance){
+    const mod=paddock.statMod||0;
+    // Match the administrator's supported 40–99 base range; form can still change effective values.
+    const clamp=n=>Math.round(Math.min(99,Math.max(40,n)));
+    return {speed:clamp(profile.stats.speed+mod),
+      stamina:clamp(profile.stats.stamina+mod+(distance>=1600?2:0)),
+      accel:clamp(profile.stats.accel+mod),
+      gate:clamp(profile.stats.gate+(jockey.gateSkill-88)*.35+mod*.6)};
+  }
   function generateRace(raceNumber = 1, preferredVenueId = null, spec = null, sharedGoings = null, meetingContext = null) {
     const venueId = spec ? spec.venueId : preferredVenueId;
     const venue = venueId
@@ -818,13 +827,7 @@ const HKData = (() => {
       let weight = isG1Race ? 126 : Math.round(116 + ratingNorm * 19);
       if (!isOverseas && jockey.claim) weight = Math.max(113, weight - jockey.claim);
 
-      // Base attributes persist; race-day form, trip and jockey affect effective attributes.
-      const pMod=paddock.statMod||0,statCap=isOverseas?99:98;
-      const effective=(n,min)=>Math.round(Math.min(statCap,Math.max(min,n)));
-      const speed=effective(permanent.stats.speed+pMod,isOverseas?70:58);
-      const stamina=effective(permanent.stats.stamina+pMod+(distance>=1600?2:0),isOverseas?70:58);
-      const accel=effective(permanent.stats.accel+pMod,isOverseas?70:58);
-      const gate=effective(permanent.stats.gate+(jockey.gateSkill-88)*.35+pMod*.6,isOverseas?70:58);
+      const {speed,stamina,accel,gate}=effectiveHorseStats(permanent,jockey,paddock,distance);
       const trackwork = isOverseas
         ? pick(OVERSEAS_TRACKWORK_NOTES)
         : buildConsistentTrackwork({ speed, stamina, accel, gate }, style, paddock);
@@ -891,7 +894,7 @@ const HKData = (() => {
       horses.push({
         number: num,
         name:isOverseas?ovSpec.name:permanent.name,
-        horseId:permanent.horseId,baseStats:{...permanent.stats},age:permanent.age,preferredDistance:permanent.preferredDistance,
+        horseId:permanent.horseId,baseStats:{...permanent.stats},age:permanent.age,preferredDistance:permanent.preferredDistance,preferredSurface:permanent.surface,
         rating,
         weight,
         draw,
@@ -924,6 +927,28 @@ const HKData = (() => {
       });
     }
 
+    const tipsterPicks=priceRace(horses);
+
+    return {
+      raceNumber,
+      name: raceName,
+      raceClass: raceClassObj.cls,
+      classTag: raceClassObj.tag,
+      prize: raceClassObj.prize,
+      venue,
+      going,
+      distance,
+      horses,
+      tipsterPicks,
+      postTime: (spec && spec.postTime) ? spec.postTime : formatPostTime(raceNumber, venue.isNight),
+      status: 'open', // open | racing | finished
+      results: null
+    };
+  }
+
+  // 生成完整本日 HKJC 賽馬日（共 8 場，支援固定經典賽日及沙田/跑馬地完全隨機賽日）
+  function priceRace(horses){
+    const numHorses=horses.length;
     // 根據 powerScore 以 Softmax 計算市場機率與真實香港賽馬會彩池賠率 (抽水約 17.5%)
     const temperature = 5.4;
     const maxP = Math.max(...horses.map(h => h.powerScore));
@@ -956,28 +981,57 @@ const HKData = (() => {
     const ranked = [...horses].sort((a, b) => a.winOdds - b.winOdds);
     const tipsterPicks = ranked.slice(0, 4).map(h => h.number);
 
-    return {
-      raceNumber,
-      name: raceName,
-      raceClass: raceClassObj.cls,
-      classTag: raceClassObj.tag,
-      prize: raceClassObj.prize,
-      venue,
-      going,
-      distance,
-      horses,
-      tipsterPicks,
-      postTime: (spec && spec.postTime) ? spec.postTime : formatPostTime(raceNumber, venue.isNight),
-      status: 'open', // open | racing | finished
-      results: null
-    };
+    return tipsterPicks;
   }
 
-  // 生成完整本日 HKJC 賽馬日（共 8 場，支援固定經典賽日及沙田/跑馬地完全隨機賽日）
+  // Fixed cards retain their explicit race-specific fields. Refresh permanent attributes on a NEW day only.
+  function refreshFixedMeeting(fixed){
+    const day=_clone(fixed);
+    const locals=localCatalog.map(h=>({profile:h,name:h.name,trainer:h.trainer}));
+    const overseas=OVERSEAS_RAIDER_POOL.map(h=>({profile:h.profile||makeHorseProfile(h.name,true),name:h.name,trainer:h.trainer,jockey:h.jockey,country:h.country}));
+    for(const race of day.races){
+      let repricing=false;
+      for(const h of race.horses){
+        const pool=h.isOverseas?overseas:locals;
+        const entry=h.horseId?pool.find(x=>x.profile.horseId===h.horseId):pool.find(x=>x.name===h.name);
+        // Unregistered custom entrants are intentionally retained as explicit fixed-card entries.
+        if(!entry)continue;
+        const p=entry.profile;
+        check(p.active,'固定排位表包含已退役馬匹「'+entry.name+'」，請管理員修訂固定賽日，或選擇其他賽日。');
+        const keys=['speed','stamina','accel','gate'];
+        const changed=h.name!==entry.name||h.trainer!==entry.trainer||h.rating!==p.rating||
+          h.style?.id!==p.styleId||h.age!==p.age||h.preferredDistance!==p.preferredDistance||
+          h.preferredSurface!==p.surface||keys.some(k=>h.baseStats?.[k]!==p.stats[k])||
+          (h.isOverseas&&(h.jockey?.name!==entry.jockey?.name||h.overseasCountry?.code!==entry.country?.code||
+            ['skill','gateSkill','whipSkill'].some(k=>h.jockey?.[k]!==entry.jockey?.[k])));
+        h.horseId=p.horseId;
+        if(!changed)continue;
+        h.name=entry.name;h.trainer=entry.trainer;h.rating=p.rating;h.age=p.age;
+        h.baseStats={...p.stats};h.preferredDistance=p.preferredDistance;h.preferredSurface=p.surface;
+        h.style=_clone(RUNNING_STYLES.find(s=>s.id===p.styleId));
+        h.coat=_clone(COAT_COLORS[horseHash(p.horseId)%COAT_COLORS.length]);
+        if(h.isOverseas){h.jockey=_clone(entry.jockey);h.overseasCountry=_clone(entry.country);
+          h.overseasBuyoutCost=Math.round(Math.max(18000,Math.min(36000,16000+(p.rating-110)*750))/1000)*1000;
+        }else{
+          const fits=p.surface===race.venue.surface;
+          if((h.surfaceFit>=1)!==fits)h.surfaceFit=fits?1.011:.978;
+        }
+        h.stats=effectiveHorseStats(p,h.jockey,h.paddock,race.distance);
+        if(!h.isOverseas)h.trackwork=buildConsistentTrackwork(h.stats,h.style,h.paddock);
+        const {speed,stamina,accel,gate}=h.stats;
+        const drawBonus=(1-(h.draw-1)/Math.max(1,race.horses.length-1))*race.venue.turnTightness*3.5;
+        h.powerScore=speed*.36+stamina*(race.distance>=1600?.30:.22)+accel*.26+gate*(race.distance<=1200?.12:.06)+h.jockey.skill*.10-(h.weight-122)*.24+drawBonus+h.paddock.bonus*1.5+(h.isOverseas?0:(h.surfaceFit-1)*110+(h.goingFit-1)*60);
+        repricing=true;
+      }
+      check(unique(race.horses.map(h=>h.horseId||((h.isOverseas?'ov:':'hk:')+h.name))),'固定排位表馬匹身份重複，請管理員修訂。');
+      if(repricing)race.tipsterPicks=priceRace(race.horses);
+    }
+    return day;
+  }
   function generateRaceMeeting(templateId = 'hkir', meetingNumber = 1) {
     const tpl = MEETING_TEMPLATES.find(t => t.id === templateId) || MEETING_TEMPLATES[0];
     const fixed = fixedMeetings.find(m => m.templateId === tpl.id);
-    if (fixed) return {..._clone(fixed), meetingNumber, configRevision:publicInfo.revision};
+    if (fixed) return {...refreshFixedMeeting(fixed), meetingNumber, configRevision:publicInfo.revision,configSource:publicInfo.source};
     // 當天草地與泥地各有統一場地掛牌 (貼近真實馬會同日掛牌習慣)
     const sharedGoings = {
       turf: pick(GOINGS.turf),
@@ -995,6 +1049,7 @@ const HKData = (() => {
       desc: tpl.desc,
       sharedGoings,
       configRevision: publicInfo.revision,
+      configSource:publicInfo.source,
       races
     };
   }
@@ -1248,7 +1303,7 @@ const HKData = (() => {
       const v=VENUES.find(v=>v.id===r.venue?.id),g=v&&(GOINGS[v.surface]||[]).find(g=>g.id===r.going?.id);
       check(v&&g&&v.distances.includes(r.distance)&&str(r.name)&&str(r.raceClass)&&str(r.classTag,12)&&num(r.prize,0,1000000000),'固定賽事場地、途程或獎金錯誤');
       check(Array.isArray(r.horses)&&r.horses.length>=2&&r.horses.length<=14&&unique(r.horses.map(h=>h.number))&&unique(r.horses.map(h=>h.draw)),'馬號或檔位重複');
-      const keys=['number','name','horseId','baseStats','age','preferredDistance','rating','weight','draw','jockey','trainer','style','coat','silk','paddock','trackwork','recentForm','stats','surfaceFit','goingFit','powerScore','isOverseas','overseasCountry','overseasAdapt','overseasFit','overseasStamMult','overseasAdaptLabel','overseasBuyoutCost','winOdds','placeOdds','winProb','isFavourite','oddsTrend'];
+      const keys=['number','name','horseId','baseStats','age','preferredDistance','preferredSurface','rating','weight','draw','jockey','trainer','style','coat','silk','paddock','trackwork','recentForm','stats','surfaceFit','goingFit','powerScore','isOverseas','overseasCountry','overseasAdapt','overseasFit','overseasStamMult','overseasAdaptLabel','overseasBuyoutCost','winOdds','placeOdds','winProb','isFavourite','oddsTrend'];
       const horses=r.horses.map(h=>{
         check(Number.isInteger(h.number)&&num(h.number,1,14)&&Number.isInteger(h.draw)&&num(h.draw,1,14)&&str(h.name,80)&&num(h.rating,0,150)&&num(h.weight,90,160)&&num(h.winOdds,1.1,99)&&num(h.placeOdds,1,28),'馬匹名稱、評分、負磅、檔位或賠率錯誤');
         check(h.stats&&['speed','stamina','accel','gate'].every(k=>num(h.stats[k],40,99))&&h.jockey&&str(h.jockey.name,80)&&['skill','gateSkill','whipSkill'].every(k=>num(h.jockey[k],40,100))&&h.coat&&h.silk&&h.paddock&&num(h.paddock.stamMult,.5,1.5)&&num(h.paddock.speedMult,.5,1.5),'馬匹詳細資料不完整');
@@ -1288,7 +1343,13 @@ const HKData = (() => {
     applyAdminConfig(getDefaultAdminConfig());applyAdminConfig(c.config);expandLegacyLocalRoster(c.config);
     fixedMeetings=c.fixedMeetings;publicInfo={revision:c.revision,source};
   }
-  async function loadPublicConfig(){
+  let officialLoadInFlight=null;
+  function loadPublicConfig(){
+    if(officialLoadInFlight)return officialLoadInFlight;
+    officialLoadInFlight=loadPublicConfigOnce().finally(()=>{officialLoadInFlight=null;});
+    return officialLoadInFlight;
+  }
+  async function loadPublicConfigOnce(){
     if(typeof HKCloud!=='undefined'){
       let timeout;
       try{
@@ -1297,7 +1358,15 @@ const HKData = (() => {
         // An empty collection is intentionally different from a network error.
         applyPublished({schemaVersion:1,revision:'firebase-empty',config:{},fixedMeetings:[]},'firebase-empty');
         return {...publicInfo};
-      }catch(_){try{const c=JSON.parse(localStorage.getItem(PUBLIC_CACHE_KEY)||'null');if(c){applyPublished(c,'cache');return {...publicInfo};}}catch(_){} /* fallback */ }
+      }catch(e){
+        const error=String(e?.message||'官方資料讀取失敗').slice(0,180);
+        if(['firebase','firebase-empty','cache','stale'].includes(publicInfo.source)){
+          publicInfo={...publicInfo,source:'stale',error};return {...publicInfo};
+        }
+        try{const c=JSON.parse(localStorage.getItem(PUBLIC_CACHE_KEY)||'null');if(c){applyPublished(c,'cache');publicInfo.error=error;return {...publicInfo};}}catch(_){}
+        // Only use bundled defaults on cold start. Never silently present them as a cloud revision.
+        publicInfo={...publicInfo,error};
+      }
       finally{clearTimeout(timeout);}
     }
     let timer;
@@ -1306,11 +1375,16 @@ const HKData = (() => {
       const response=await fetch('config/public.json',{cache:'no-store',signal:controller.signal});
       check(response.ok,'讀取失敗');
       const raw=await response.text();check(raw.length<=MAX_CONFIG_BYTES,'資料過大');
-      const doc=validatePublicConfig(JSON.parse(raw));applyPublished(doc,'network');
+      const doc=validatePublicConfig(JSON.parse(raw));const cloudError=publicInfo.error;applyPublished(doc,'network');if(cloudError)publicInfo.error=cloudError;
       try{localStorage.setItem(PUBLIC_CACHE_KEY,JSON.stringify(doc));}catch(_){}
     }catch(_){
       try{const cached=JSON.parse(localStorage.getItem(PUBLIC_CACHE_KEY)||'null');if(cached)applyPublished(cached,'cache');}catch(_){}
     }finally{clearTimeout(timer);}
+    return {...publicInfo};
+  }
+  function acceptPublishedConfig(doc){
+    applyPublished(doc,'firebase');
+    try{localStorage.setItem(PUBLIC_CACHE_KEY,JSON.stringify(doc));localStorage.removeItem(ADMIN_CONFIG_KEY);}catch(_){}
     return {...publicInfo};
   }
   function loadAdminConfig(){try{return JSON.parse(localStorage.getItem(ADMIN_CONFIG_KEY)||'null');}catch(_){return null;}}
@@ -1380,7 +1454,7 @@ const HKData = (() => {
     saveAdminConfig,
     resetAdminConfig,
     applyAdminConfig,
-    loadPublicConfig, restoreAdminDraft, stageFixedMeeting, removeFixedMeeting, getPublicationJSON,
+    loadPublicConfig, acceptPublishedConfig, restoreAdminDraft, stageFixedMeeting, removeFixedMeeting, getPublicationJSON,
     getPublicConfigInfo:()=>({...publicInfo,fixedIds:fixedMeetings.map(m=>m.templateId)}), validatePublicConfig,
     tickOdds,
     renderSilkSVG,

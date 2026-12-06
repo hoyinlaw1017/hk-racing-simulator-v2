@@ -70,7 +70,8 @@
         <div class="card" style="margin:0 0 16px;padding:16px">
           <h3>🌐 全網官方資料發布（V3）</h3>
           <p id="public-config-status">讀取官方資料中…</p>
-          <p>先儲存各分頁草稿，再按「發布至 Firebase」。所有玩家重新載入並開始新賽日即可使用；現有賽日及房間不會中途改寫。</p>
+          <p id="public-draft-status" role="status">檢查草稿中…</p>
+          <p>先儲存各分頁草稿，再按「發布至 Firebase」。新版玩家開始新賽日時自動讀取最新官方資料；現有賽日及房間不會中途改寫。固定排位表於新賽日更新已登記馬匹的永久能力，保留馬號、檔位及負磅；若能力有變會重算賠率。</p>
           <p>管理員由 Firebase Authentication 及 Firestore Rules 驗證。草稿及本機存檔編輯不會自動公開。</p>
           <div class="head-actions" style="flex-wrap:wrap">
             <button type="button" id="btn-public-prepare" class="btn-gold btn-sm">準備發布 JSON</button>
@@ -232,7 +233,7 @@
             <div class="card-head">
               <h3>🐎 本地永久馬匹庫（至少12匹服役，退役保留ID）</h3>
               <div class="head-actions">
-                <button type="button" id="btn-save-local" class="btn-gold btn-sm">💾 儲存本地馬匹庫</button>
+                <button type="button" id="btn-save-local" class="btn-gold btn-sm">💾 儲存本地馬匹草稿</button>
                 <button type="button" id="btn-reset-local" class="btn-secondary btn-sm">↩️ 還原預設本地馬</button>
               </div>
             </div>
@@ -505,7 +506,7 @@
   </div>
 
   <script src="js/firebase-cloud.js?v=3.1.1-appcheck1"></script>
-  <script src="js/data.js?v=3.1-roster150"></script>
-  <script src="js/admin.js?v=3.1-catalog1"></script>
+  <script src="js/data.js?v=3.1.2-sync1"></script>
+  <script src="js/admin.js?v=3.1.2-sync1"></script>
 </body>
 </html>
