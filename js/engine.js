@@ -249,7 +249,7 @@ const HKRaceEngine = (() => {
         const startLane = ((horse.draw - 1) / Math.max(1, numHorses - 1)) * (NUM_LANES - 1.4) + 0.2;
 
         // 計算馬匹最高基準速度 (與賽前四維參數及沙圈狀態高度一致！)
-        const weightPenalty = (horse.weight - 122) * 0.025;
+        const weightPenalty = (horse.weight - 122) * 0.020;
         const paddockSpdMult = (horse.paddock && typeof horse.paddock.speedMult === 'number')
           ? horse.paddock.speedMult
           : (1 + ((horse.paddock && horse.paddock.bonus) || 0) * 0.003);
@@ -258,9 +258,9 @@ const HKRaceEngine = (() => {
           : (1 + ((horse.paddock && horse.paddock.bonus) || 0) * 0.025);
 
         const baseTopSpeed =
-          16.00 +
-          (horse.stats.speed - 60) * 0.026 +
-          (horse.jockey.skill - 80) * 0.011 -
+          16.50 +
+          (horse.stats.speed - 75) * 0.021 +
+          (horse.jockey.skill - 90) * 0.009 -
           weightPenalty;
 
         // 外隊馬匹採用隱藏香港場地適性 (刺客黑馬爆發 vs 水土不服到此一遊)；本地馬沿用透明場地/掛牌適性
@@ -282,8 +282,8 @@ const HKRaceEngine = (() => {
         // Soft knee preserves distinctions while avoiding multiplicative collapse.
         const conditionEnergy = rawCombined < 0.90 ? 0.90 + (rawCombined - 0.90) * 0.35 : rawCombined;
         const energyStress = clamp((1 - goingEnergy) * 8 + (1 - adaptEnergy) * 6 + Math.max(0, 1 - paddockStamMult) * 2, 0, 1);
-        let maxStamina = (100 + (horse.stats.stamina - 75) * 1.15) * conditionEnergy * clamp(1 - (horse.weight - 122) * 0.003, 0.90, 1.08);
-        let stamEff = Math.max(0.76, Math.min(1.18, 1.14 - ((horse.stats.stamina - 60) / 38) * 0.34));
+        let maxStamina = (100 + (horse.stats.stamina - 75) * 0.98) * conditionEnergy * clamp(1 - (horse.weight - 122) * 0.003, 0.90, 1.08);
+        let stamEff = Math.max(0.76, Math.min(1.18, 1.0057894736842106 - ((horse.stats.stamina - 75) / 38) * 0.29));
         // 加速度與爆發力
         let accelPower = 0.85 + (horse.stats.accel - 60) * 0.016;
         // 臨場正常浮動 (±2%) + 11% 真實爆冷火花 (讓大熱與大勇馬表現可靠，同時保留真實賽馬爆冷魅力！)
@@ -338,6 +338,7 @@ const HKRaceEngine = (() => {
           distanceTravelled: 0,
           rank: horse.draw,
           // AI 決策計時器 (使用確定性種子 RNG)
+          aiRng: createSeededRng((this.seed ^ Math.imul(horse.number, 0x9e3779b9)) >>> 0),
           aiLaneTimer: this._rand(0.6, 1.6),
           aiWhipTimer: this._rand(1.0, 2.2),
           aiWhipsUsed: 0,
@@ -762,13 +763,7 @@ const HKRaceEngine = (() => {
             const short = clamp((1600 - dist) / 600, 0, 1);
             const late = clamp((progress - 0.55) / 0.35, 0, 1);
             const stress = r.energyStress || 0;
-            const timeLeft = Math.max(1, remaining / Math.max(10, r.maxSpeed * (0.96 - 0.025 * stress)));
-            // Account for boost energy already committed, and release the reserve near the finish.
-            const release = clamp(1 - remaining / 200, 0, 1);
-            const reserve = r.maxStamina * (0.11 - 0.045 * release + 0.025 * stress * (1 - late));
-            const committedBoost = Math.min(timeLeft, r.whipBoostTimer * TIME_SCALE) * 0.25 * clamp((r.whipPower - 1) / 0.065, 0, 1.5) * r.stamEff;
-            const budget = Math.max(0, r.stamina - reserve - committedBoost) / timeLeft / r.stamEff;
-            const sustainable = 0.84 + 0.24 * Math.sqrt(Math.max(0, (budget - 0.20) / 1.02));
+            const sustainable=this._sustainableEffort(r,remaining,late);
             const reserveTarget = 0.13 + 0.72 * (1 - progress);
             const surplus = curStamPct - reserveTarget;
             const style = r.horse.style.id;
@@ -974,6 +969,8 @@ const HKRaceEngine = (() => {
       // 所有 AI 馬匹依出閘能力與跑法意圖彈出（放頭搶先彈出、後上從容留後）；人類騎師等待反應視窗
       for (const r of this.runners) {
         const hCtrl = r.humanPlayerId ? this.controllers[r.humanPlayerId] : null;
+        // Consume the same gate draw for every entrant, even a human-controlled one.
+        const gateNoise=this._rand(-0.6,0.8);
         if (hCtrl) {
           r.speed = r.vehicle !== 'horse' ? (hCtrl.gateQuality === 'early' ? 6.2 : 7.6) : (hCtrl.gateQuality === 'early' ? 1.5 : 2.4);
         } else {
@@ -982,7 +979,7 @@ const HKRaceEngine = (() => {
             : stId === 'stalker' ? 0.65
             : stId === 'midfield' ? -0.45
             : -1.35;
-          const gateBurst = 7.4 + (r.horse.stats.gate - 60) * 0.075 + gateStyleMod + this._rand(-0.6, 0.8);
+          const gateBurst = 7.4 + (r.horse.stats.gate - 60) * 0.075 + gateStyleMod + gateNoise;
           r.speed = clamp(gateBurst * 0.36, 1.8, 4.2);
         }
       }
@@ -1054,6 +1051,43 @@ const HKRaceEngine = (() => {
       }
       return best;
     }
+    // Common energy accounting for player and AI. No free stamina or speed.
+    _sustainableEffort(r,remaining,late){
+      const stress=r.energyStress||0;
+      const timeLeft=Math.max(1,remaining/Math.max(10,r.maxSpeed*(0.96-0.025*stress)));
+      const release=clamp(1-remaining/220,0,1);
+      const reserve=r.maxStamina*(0.11-0.065*release+0.025*stress*(1-late));
+      const committedBoost=Math.min(timeLeft,r.whipBoostTimer*TIME_SCALE)*0.25*clamp((r.whipPower-1)/0.065,0,1.5)*r.stamEff;
+      const budget=Math.max(0,r.stamina-reserve-committedBoost)/timeLeft/r.stamEff;
+      return 0.84+0.24*Math.sqrt(Math.max(0,(budget-0.20)/1.02));
+    }
+
+    // Anticipate traffic before braking. Choose a reachable line, not an artificial speed bonus.
+    _planAILane(r,snapshot,planningSpeed,inBend){
+      const own=snapshot.get(r);
+      let best=r.lane,bestScore=-Infinity;
+      for(const off of [0,-0.42,0.42,-0.84,0.84,-1.26,1.26,-1.68,1.68]){
+        const lane=clamp(r.lane+off,0.15,NUM_LANES-0.85);
+        let score=-Math.abs(lane-r.lane)*1.9-(inBend?lane*0.60:0),blocked=false;
+        for(const other of this.runners){
+          const o=snapshot.get(other);
+          if(other===r||o.finished||other.vehicle!=='horse')continue;
+          const dx=o.x-own.x,lo=Math.min(lane,r.lane),hi=Math.max(lane,r.lane);
+          const swept=Math.max(lo-o.lane,o.lane-hi,0);
+          if(Math.abs(lane-r.lane)>0.001&&Math.abs(dx)<BODY_LENGTH_M+0.55&&swept<LANE_CLEARANCE&&swept<Math.abs(o.lane-r.lane)-0.001){blocked=true;break;}
+          if(Math.abs(o.lane-lane)>=LANE_CLEARANCE+0.10)continue;
+          if(dx>=0&&dx<23){
+            const projected=dx+(o.speed-planningSpeed)*1.6;
+            score-=Math.max(0,9-projected)*1.6;
+            if(o.speed<planningSpeed-0.2)score-=Math.max(0,18-projected)*0.42;
+          }else if(dx<0&&dx>-8&&o.speed>own.speed+0.25){
+            score-=Math.max(0,8+dx+(o.speed-own.speed)*0.8)*0.50;
+          }
+        }
+        if(!blocked&&score>bestScore){bestScore=score;best=lane;}
+      }
+      return best;
+    }
     _updateAI(r, remaining, progress, inBend, dt, traffic, packInfo, before) {
       const style = r.horse.style;
       const stId = style.id;
@@ -1063,7 +1097,7 @@ const HKRaceEngine = (() => {
 
       // Energy-aware pacing. Sprint and staying races use different budgets.
       const short = clamp((1600 - dist) / 600, 0, 1);
-      const reserveTarget = 0.16 + 0.73 * (1 - progress);
+      const reserveTarget = 0.16 + 0.73 * (1 - progress) - 0.10 * clamp(1-remaining/320,0,1);
       const surplus = stamPct - reserveTarget;
       const styleBias = stId === 'front' ? 0.016 : stId === 'stalker' ? 0.007 : stId === 'midfield' ? -0.005 : -0.014;
       const late = clamp((progress - 0.48) / 0.38, 0, 1);
@@ -1072,15 +1106,15 @@ const HKRaceEngine = (() => {
       let targetEffort = baseEffort + styleBias * (1 - 2 * late) + 0.06 * late
         + clamp(surplus * 0.26, -0.10, 0.065)
         + clamp((gap - 5) * 0.001, 0, 0.016);
-      const timeLeft = Math.max(1, remaining / Math.max(12, r.maxSpeed * 0.96));
-      const budget = Math.max(0, r.stamina - r.maxStamina * 0.14) / timeLeft / r.stamEff;
-      const sustainable = 0.84 + 0.24 * Math.sqrt(Math.max(0, (budget - 0.20) / 1.02));
-      if (dist > 1200) targetEffort = Math.min(targetEffort, sustainable + 0.035 * late);
+      const sustainable=this._sustainableEffort(r,remaining,late);
+      // Spend genuine surplus in the closing section, protect low-reserve horses earlier.
+      targetEffort+=0.035*late*clamp(surplus/0.18,0,1);
+      targetEffort=Math.min(targetEffort,sustainable+(0.018+0.035*late+0.020*short)*(1-0.45*(r.energyStress||0)));
       if (this.casualJockey) targetEffort -= 0.020 * clamp((dist - 1000) / 200, 0, 1); // explicit solo assisted difficulty
       r.aiWhipTimer -= dt;
-      const canWhip = surplus > 0.055 + (1 - short) * 0.045 || (remaining < 200 && stamPct > 0.22);
+      const canWhip = (surplus > 0.075+(1-short)*0.055 && progress>0.40) || (remaining<200 && stamPct>0.19);
       if (progress > 0.23 && canWhip && !traffic.boxed && r.aiWhipTimer <= 0 && r.whipBoostTimer <= 0 && stamPct > 0.16 && (remaining <= 200 || r.aiWhipsUsed < 12)) {
-        r.aiWhipTimer = this._rand(0.85, 1.35);
+        r.aiWhipTimer = 0.85+r.aiRng()*0.50;
         r.whipAnimTimer = 0.35;
         r.whipBoostTimer = 1.10;
         r.whipPower = clamp(1.035 + (r.horse.jockey.whipSkill - 80) * 0.0015, 1.02, 1.065);
@@ -1090,11 +1124,11 @@ const HKRaceEngine = (() => {
 
       r.aiLaneTimer -= dt;
       if (r.aiLaneTimer <= 0) {
-        r.aiLaneTimer = this._rand(0.45, 0.95);
-        if (traffic.boxed || (remaining < Math.max(430, dist * 0.30) && traffic.aheadGap < 8 && traffic.aheadSpeed < r.speed + 0.3)) {
-          r.targetLane = this._findOpenLane(r, before);
-        } else if (inBend && remaining > straightLen) {
-          r.targetLane = Math.max(0.25, r.lane - 0.65);
+        r.aiLaneTimer = 0.35+r.aiRng()*0.40;
+        const planningSpeed=Math.min(HORSE_SPEED_LIMIT,r.maxSpeed*(1+0.65*(clamp(targetEffort,0.79,1.08)-1)));
+        const anticipate=traffic.aheadGap<20&&traffic.aheadSpeed<planningSpeed-0.12;
+        if(traffic.boxed||anticipate||(inBend&&remaining>straightLen&&Math.abs(r.targetLane-r.lane)<0.15)){
+          r.targetLane=this._planAILane(r,before,planningSpeed,inBend);
         }
       }
 
@@ -1355,7 +1389,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '2.3.0-alpha',
+          physicsRevision: '2.5.0-ai2',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,

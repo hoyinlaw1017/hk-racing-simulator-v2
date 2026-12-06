@@ -17,3 +17,5 @@
 - 全網官方設定只從 `config/public.json` 讀取；本機後台草稿不可改變一般玩家啟動資料。公開修改經 GitHub 帳戶權限及 commit，不儲存前端憑證。禁止發布個人餘額、結果、重播、識別資料及操作。
 
 - 最終累計馬位必須與精確完成時間排序一致；統一參考速度換算，不可使用頭馬衝線瞬間的其他馬匹位置作最終賽果。聯機保留房主實際 marginBasis 與參考速度。歷史重播不追溯改寫。
+
+- 2.5.0-ai2: preserve shared V2/V3 engine; predictive lane planning, common energy accounting, calibrated ability/weight slopes. No rubber band or forced margins. Incompatible deterministic physics must use separate MQTT revision/channel. Follow existing bounded test budgets.
