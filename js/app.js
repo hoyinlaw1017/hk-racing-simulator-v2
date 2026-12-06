@@ -513,14 +513,14 @@
       list.innerHTML = isFpv
         ? `
           <li><kbd>Space</kbd> <strong>開閘反應 & 節奏打鞭</strong>：開閘瞬間按下搶先彈出；中段對準黃金區間打鞭加速。</li>
-          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：最後200米免睇節奏，等加速完結再按 <kbd>Space</kbd>；配速保護避免浪費體力。</li>
+          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：最後200米免睇節奏，等加速完結再按 <kbd>Space</kbd>；每鞭實際耗力，不設預留體力保護。</li>
           <li><kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd> <strong>左右移欄走位</strong>：香港右轉賽道向右貼近純白內欄慳位、向左移出外疊望空衝刺。</li>
           <li><kbd>↑</kbd> / <kbd>W</kbd> <strong>推騎</strong> ・ <kbd>↓</kbd> / <kbd>S</kbd> <strong>收韁留力</strong>：躲於前馬後「遮擋」可減少消耗，留力入直路後勁驚人！</li>
           <li><kbd>V</kbd> <strong>即時切換視角</strong>：隨時於「第一人稱」與「橫向視角」之間切換。</li>
         `
         : `
           <li><kbd>Space</kbd> <strong>開閘反應 & 節奏打鞭</strong>：開閘瞬間按下搶先彈出；直路對準黃金區間打鞭加速。</li>
-          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：最後200米免睇節奏，亮燈再按 <kbd>Space</kbd>；推騎會輔助尋找空位。</li>
+          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：最後200米免睇節奏，亮燈再按 <kbd>Space</kbd>；輔助模式會協助望空；標準模式手動移欄。</li>
           <li><kbd>↑</kbd> <kbd>↓</kbd> 或 <kbd>W</kbd> <kbd>S</kbd> <strong>上下移欄走位</strong>：依鏡頭自動對應內外欄方向（對面直路內欄在下方，最後直路內欄在上方）。</li>
           <li><kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd> <strong>前推／收韁控速</strong>：順著馬匹奔跑方向按為推騎、反方向為收韁留力！</li>
           <li><kbd>V</kbd> <strong>即時切換視角</strong>：隨時切換至「騎師第一人稱視角」！</li>
@@ -2428,21 +2428,21 @@
         if (whipBtn) { whipBtn.classList.remove('sweet-glow', 'wheel-whip-glow'); }
       } else if (isVehicle) {
         $('pad-whip-label').textContent = isF1 ? '⚡ 開啟 DRS 渦輪！' : '🔥 催盡油門氮氣！';
-        if (whipHint) whipHint.textContent = p.stamina < 4 ? '能量不足！' : (inWheelWhip ? '最後200m 終極超頻狂按！' : '無須睇節奏狂按加速！');
+        if (whipHint) whipHint.textContent = p.stamina < 1.8 ? '能量不足！' : (inWheelWhip ? '最後200m 終極超頻狂按！' : '無須睇節奏狂按加速！');
         if (whipBtn) {
-          whipBtn.classList.toggle('wheel-whip-glow', inWheelWhip && p.stamina >= 4);
-          whipBtn.classList.toggle('sweet-glow', !inWheelWhip && p.stamina >= 4);
+          whipBtn.classList.toggle('wheel-whip-glow', inWheelWhip && p.stamina >= 1.8);
+          whipBtn.classList.toggle('sweet-glow', !inWheelWhip && p.stamina >= 1.8);
         }
       } else if (inWheelWhip) {
         $('pad-whip-label').textContent = '🔥 末段催策！';
-        if (whipHint) whipHint.textContent = p.stamina < 4 ? '體力已盡！' : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : '免睇節奏・亮燈再按';
+        if (whipHint) whipHint.textContent = p.stamina < 1.8 ? '體力已盡！' : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : '免睇節奏・亮燈再按';
         if (whipBtn) {
           whipBtn.classList.remove('sweet-glow');
-          whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= 4 && p.whipBoostTimer <= 0.08 && eng.whipCooldown <= 0);
+          whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= 1.8 && p.whipBoostTimer <= 0.08 && eng.whipCooldown <= 0);
         }
       } else {
         $('pad-whip-label').textContent = '節奏打鞭';
-        const inSweetSpot = p.whipBoostTimer <= 0.08 && Math.abs(eng.rhythmValue - 0.5) <= 0.135 && eng.whipCooldown <= 0 && eng.whipsUsed < eng.maxWhips && p.stamina >= 8;
+        const inSweetSpot = p.whipBoostTimer <= 0.08 && Math.abs(eng.rhythmValue - 0.5) <= 0.135 && eng.whipCooldown <= 0 && eng.whipsUsed < eng.maxWhips && p.stamina >= 2.2;
         if (whipBtn) {
           whipBtn.classList.remove('wheel-whip-glow');
           whipBtn.classList.toggle('sweet-glow', inSweetSpot);
@@ -2467,13 +2467,13 @@
         tag.textContent = '⚠️ 側邊有馬・保持方向待空位';
         tag.className = 'status-tag warn';
       } else if (p.isBoxed) {
-        tag.textContent = '⚠️ 前馬受阻・推騎輔助望空／手動移欄';
+        tag.textContent = '⚠️ 前馬受阻・請移欄望空';
         tag.className = 'status-tag warn';
       } else if (inWheelWhip) {
         tag.textContent = '🔥 最後200米・加速完結再催策！';
         tag.className = 'status-tag boost';
       } else if (p.paceLimited) {
-        tag.textContent = '⚡ 配速保護・保留末段體力';
+        tag.textContent = '⚡ 控制步速';
         tag.className = 'status-tag draft';
       } else if (p.isFatigued) {
         tag.textContent = '💦 馬匹力弱，建議暫停打鞭';

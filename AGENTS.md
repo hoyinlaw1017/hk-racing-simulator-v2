@@ -31,3 +31,5 @@
 - AI balance 2.5.0-ai1: predictive traffic and common stamina budget; no rubber band, artificial gap cap or editing horse ratings. New MQTT version namespace for incompatible deterministic physics. Limit tests per prior budget, use replay-derived fixtures, compare both modes; no cloud reads.
 
 - AI2 calibration: compress speed/weight/jockey and stamina slopes around unchanged representative baselines, no rank-dependent boosts. Engine and MQTT revision 2.5.0-ai2.
+
+- Physics preview: do not merge to production until user riding validation. All horse forces and energy must be shared across human/AI; no hidden player effort cap, no mandatory reserve, no rank rubber band. Assisted steering is not AI difficulty. Maximum20 races, 24000 steps each,15s total per test batch; do not repeat endlessly. No Firebase usage.
