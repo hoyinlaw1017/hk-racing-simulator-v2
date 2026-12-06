@@ -27,3 +27,5 @@
 - V3.1.3 手機頂欄採精簡常駐項目，詳細雲端資訊與次要功能使用原生 details 選單；不要隱藏存檔衝突或官方資料載入失敗。不得因 UI 減少或增加雲端讀寫。保留全部原操作 ID 與事件。
 
 - 最終累計馬位必須與精確完成時間排序一致；統一參考速度換算，不可使用頭馬衝線瞬間的其他馬匹位置作最終賽果。聯機保留房主實際 marginBasis 與參考速度。歷史重播不追溯改寫。
+
+- AI balance 2.5.0-ai1: predictive traffic and common stamina budget; no rubber band, artificial gap cap or editing horse ratings. New MQTT version namespace for incompatible deterministic physics. Limit tests per prior budget, use replay-derived fixtures, compare both modes; no cloud reads.
