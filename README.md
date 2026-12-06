@@ -1,4 +1,4 @@
-# 香江駿馬 V3.1.2 Cloud Alpha
+# 香江駿馬 V3.1.3 Cloud Alpha
 
 **獨立 V3 開發分支。** V3.1 永久馬匹與低用量雲端存檔，詳見 [V3.1 指南](docs/v3.1-catalog.md)。 Firebase Authentication、Firestore 官方設定及 UID 私有雲端存檔基礎。維持 V2 賽馬物理及 MQTT 同步；V3 MQTT 通道獨立，防止與 V2 混房。詳見 [Firebase 設定指南](docs/firebase-v3.md)。
 
@@ -225,3 +225,7 @@
 
 ### V3.1.2 官方資料同步修正
 正常新賽日前一次讀取，手動更新、來源與版本顯示，固定排位表新賽日同步永久能力，基礎/臨場數值分開顯示，無額外背景輪詢。[設計及測試](docs/official-sync-v3.1.2.md)。
+
+
+### V3.1.3 手機頂欄精簡
+保留賽日、結餘、聯機及模式，雲端完整資訊及次要功能移入原生收合選單；保留存檔衝突/同步/官方資料異常簡短狀態。同步流程、Firestore 用量、Rules、App Check、引擎不變。[說明](docs/compact-navigation-v3.1.3.md)。

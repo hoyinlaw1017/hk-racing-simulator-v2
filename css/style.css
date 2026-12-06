@@ -3212,3 +3212,55 @@ kbd {
     min-height: 30px;
   }
 }
+
+/* ==================== V3.1.3 compact navigation ==================== */
+.topbar-left,.topbar-right { min-width:0; max-width:100%; }
+.topbar-right { position:relative; }
+.topbar-right .venue-selector { min-width:0; max-width:100%; }
+.topbar-right .venue-selector select { min-width:0; max-width:100%; }
+#btn-new-race,.topbar-right .wallet-pill,#btn-open-mp { flex-shrink:0; white-space:nowrap; }
+.topbar-menu { position:relative; flex:0 0 auto; min-width:0; }
+.topbar-menu-trigger { display:flex; align-items:center; gap:5px; white-space:nowrap; list-style:none; user-select:none; }
+.topbar-menu-trigger::-webkit-details-marker { display:none; }
+.topbar-cloud-indicator { font-size:.7rem; color:#d1d5db; }
+.topbar-cloud-indicator[data-level="ok"] { color:#86efac; }
+.topbar-cloud-indicator[data-level="pending"] { color:#fde68a; }
+.topbar-cloud-indicator[data-level="warning"] { color:#fca5a5; font-weight:800; }
+.topbar-menu-panel {
+  position:absolute; right:0; top:calc(100% + 8px); z-index:45;
+  width:min(360px,calc(100vw - 24px)); box-sizing:border-box;
+  padding:12px; background:#0b2330; border:1px solid var(--border-gold);
+  border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.5);
+  max-height:55vh; max-height:55dvh; overflow-y:auto; overscroll-behavior:contain;
+}
+.topbar-menu-panel h2 { margin:0 0 8px; font-size:.85rem; color:#fcd34d; }
+.topbar-menu-panel h2:not(:first-child) { margin-top:14px; }
+.topbar-menu-panel .cloud-panel,.topbar-menu-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.topbar-menu-panel .cloud-detail { grid-column:1/-1; font-size:.76rem; line-height:1.45; overflow-wrap:anywhere; min-width:0; color:var(--text-sub); }
+.topbar-menu-panel .cloud-detail[data-warning="true"] { color:#fca5a5; }
+.topbar-menu-panel #btn-cloud-login,.topbar-menu-panel #btn-refresh-official { grid-column:1/-1; }
+.topbar-menu-panel .btn-icon,.topbar-menu-panel .btn-icon-text { min-width:0; min-height:38px; white-space:normal; text-align:center; }
+@media (max-width:768px) {
+  .topbar { padding:6px 8px; padding-top:max(6px,env(safe-area-inset-top)); gap:6px; }
+  .topbar-left { flex-wrap:nowrap; gap:6px; }
+  .topbar-left .brand { flex:0 0 auto; gap:5px; }
+  .topbar-left .brand-title { font-size:.92rem; white-space:nowrap; letter-spacing:0; }
+  .topbar-left .brand-emblem { width:27px; height:27px; font-size:15px; }
+  .topbar-left .mode-switcher { min-width:0; max-width:none; flex:1; gap:2px; padding:2px; }
+  .topbar-left .mode-btn { min-width:0; font-size:clamp(.62rem,2.65vw,.78rem); padding:7px 4px; white-space:nowrap; }
+  .topbar-right { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; }
+  .topbar-right .venue-selector { flex:0 0 100%; width:100%; gap:5px; }
+  .topbar-right .venue-selector select { flex:1 1 0; width:0; min-width:0; text-overflow:ellipsis; min-height:36px; }
+  .topbar-right .wallet-pill { flex:0 1 auto; min-width:0; padding:4px 7px; gap:4px; }
+  .topbar-right #btn-open-mp,.topbar-menu-trigger { padding:6px 7px; }
+  .topbar-menu { position:static; margin-left:auto; }
+  .topbar-menu-panel { width:min(360px,100%); right:0; top:calc(100% + 6px); }
+  .topbar-menu-trigger .topbar-cloud-indicator { font-size:.66rem; }
+  body.is-racing .topbar-left,body.is-racing .topbar-right { width:auto; }
+}
+@media (max-width:340px) {
+  .topbar-left .brand-emblem { display:none; }
+  .topbar-left .mode-btn { font-size:.66rem; padding:6px 3px; }
+  .topbar-right .wallet-pill { font-size:.72rem; }
+  .topbar-menu-trigger { gap:3px; padding-inline:5px; }
+}

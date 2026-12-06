@@ -9,6 +9,28 @@
   const CLOUD_MIN_INTERVAL=60000;
   let cloudUid=null,cloudRevision=null,cloudBusy=false,cloudAuto=false,cloudTimer=null,cloudDirty=false,lastCloudWrite=0,lastCloudSignature=null;
   let officialBusy=false;
+  let cloudDisplayStatus='連接 Firebase…';
+  function compactCloudIndicator(msg,info,busy){
+    if(/另一裝置已更新|版本衝突|本機有未同步存檔/.test(msg))return {text:'存檔衝突',level:'warning'};
+    if(/失敗|未能載入|同步暫停|找不到未同步/.test(msg))return {text:'存檔異常',level:'warning'};
+    if(busy)return {text:'更新中',level:'pending'};
+    if(!['firebase','firebase-empty'].includes(info.source))return {text:'資料未更新',level:'warning'};
+    if(info.source==='firebase-empty')return {text:'未發布',level:'pending'};
+    if(/待同步/.test(msg))return {text:'待同步',level:'pending'};
+    if(/訪客模式/.test(msg))return {text:'訪客',level:'neutral'};
+    if(/已同步|已載入雲端|雲端已是最新/.test(msg))return {text:'雲端正常',level:'ok'};
+    if(/新帳戶/.test(msg))return {text:'未有存檔',level:'neutral'};
+    return {text:'雲端',level:'neutral'};
+  }
+  function renderCompactCloudStatus(){
+    const el=$('topbar-cloud-indicator');if(!el)return;
+    const info=HKData.getPublicConfigInfo();
+    const result=compactCloudIndicator(cloudDisplayStatus,info,officialBusy);
+    el.textContent=result.level==='warning'?'⚠ '+result.text:result.text;
+    el.dataset.level=result.level;
+    el.title=cloudDisplayStatus+'｜官方資料：'+info.source;
+    const status=$('cloud-status');if(status)status.dataset.warning=String(/另一裝置已更新|本機有未同步存檔|失敗|未能載入|同步暫停|找不到未同步/.test(cloudDisplayStatus));
+  }
   function renderOfficialStatus(){
     const el=$('official-config-status');if(!el)return;
     const info=HKData.getPublicConfigInfo(),rev=state.meeting?.configRevision;
@@ -17,6 +39,8 @@
     el.textContent=(officialBusy?'更新官方資料中…':(fresh?'官方資料：':'⚠ 官方資料未確認最新：')+source+' · '+info.revision)+(rev?'｜本賽日：'+rev:'')+(state.meeting&&rev!==info.revision?'（下個新賽日生效）':'');
     el.title=info.error||'官方資料版本與玩家存檔版本獨立';
     const b=$('btn-refresh-official');if(b)b.disabled=officialBusy;
+    el.dataset.warning=String(!fresh&&!officialBusy);
+    renderCompactCloudStatus();
   }
   async function prepareOfficial({manual=false,allowPodium=false}={}){
     if(officialBusy||cloudBusy||isMpGuest()||getCurrentRace()?.status==='racing'||(!manual&&!allowPodium&&isMpSettingsLocked()))return false;
@@ -35,7 +59,7 @@
     }catch(e){alert('官方資料更新失敗：'+e.message);return false;}
     finally{officialBusy=false;renderOfficialStatus();}
   }
-  function cloudStatus(msg){const el=$('cloud-status');if(el)el.textContent=msg;}
+  function cloudStatus(msg){cloudDisplayStatus=msg;const el=$('cloud-status');if(el)el.textContent=msg;renderCompactCloudStatus();}
   function cloudSafe(){return !officialBusy&&!isMpRoom() && !(state.engine && state.engine.phase!=='finished' && $('view-race')?.classList.contains('active'));}
   const pendingKey=()=>'hk_racing_cloud_pending_v3:'+cloudUid;
   function pending(){try{return JSON.parse(localStorage.getItem(pendingKey())||'null');}catch(_){return null;}}
@@ -82,6 +106,10 @@
     finally{cloudBusy=false;if(cloudAuto&&cloudDirty)scheduleCloudSave();}
   }
   function bindCloudControls(){
+    const menu=$('topbar-menu');
+    document.addEventListener('click',e=>{if(menu?.open&&!menu.contains(e.target))menu.open=false;});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu?.open){menu.open=false;menu.querySelector('summary')?.focus();}});
+    for(const id of ['btn-history','btn-open-guide','btn-import-replay-nav','btn-admin-console'])$(id)?.addEventListener('click',()=>{if(menu)menu.open=false;});
     $('btn-cloud-login').addEventListener('click',async()=>{
       if(!cloudSafe()||cloudBusy){cloudStatus('請先完成賽事、離開房間及等候儲存完成');return;}
       try{
@@ -985,6 +1013,7 @@
   }
 
   function showView(name) {
+    if(name==='race'){const menu=$('topbar-menu');if(menu)menu.open=false;}
     ['lobby', 'race', 'results'].forEach(v => {
       $(`view-${v}`).classList.toggle('active', v === name);
     });
