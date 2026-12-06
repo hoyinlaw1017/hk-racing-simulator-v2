@@ -778,7 +778,6 @@ const HKRaceEngine = (() => {
           }
 
           // 玩家三段步速：搞怪載具支援慢駛(0.68)／巡航(0.92)／全油門(1.08)；正式賽馬依跑法解放直路後勁！
-          const curStamPct = r.stamina / r.maxStamina;
           if (isVehicle) {
             if (inp.hold) effort = 0.68;
             else if (inp.urge) effort = 1.08;

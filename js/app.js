@@ -2428,14 +2428,14 @@
         if (whipBtn) { whipBtn.classList.remove('sweet-glow', 'wheel-whip-glow'); }
       } else if (isVehicle) {
         $('pad-whip-label').textContent = isF1 ? '⚡ 開啟 DRS 渦輪！' : '🔥 催盡油門氮氣！';
-        if (whipHint) whipHint.textContent = p.stamina < 1.8 ? '能量不足！' : (inWheelWhip ? '最後200m 終極超頻狂按！' : '無須睇節奏狂按加速！');
+        if (whipHint) whipHint.textContent = p.stamina < 4 ? '能量不足！' : (inWheelWhip ? '最後200m 終極超頻狂按！' : '無須睇節奏狂按加速！');
         if (whipBtn) {
-          whipBtn.classList.toggle('wheel-whip-glow', inWheelWhip && p.stamina >= 1.8);
-          whipBtn.classList.toggle('sweet-glow', !inWheelWhip && p.stamina >= 1.8);
+          whipBtn.classList.toggle('wheel-whip-glow', inWheelWhip && p.stamina >= 4);
+          whipBtn.classList.toggle('sweet-glow', !inWheelWhip && p.stamina >= 4);
         }
       } else if (inWheelWhip) {
         $('pad-whip-label').textContent = '🔥 末段催策！';
-        if (whipHint) whipHint.textContent = p.stamina < 1.8 ? '體力已盡！' : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : '免睇節奏・亮燈再按';
+        if (whipHint) whipHint.textContent = p.stamina < 1.8 ? '體力不足以催策！' : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : '免睇節奏・亮燈再按';
         if (whipBtn) {
           whipBtn.classList.remove('sweet-glow');
           whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= 1.8 && p.whipBoostTimer <= 0.08 && eng.whipCooldown <= 0);
