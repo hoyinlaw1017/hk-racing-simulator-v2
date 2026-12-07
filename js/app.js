@@ -382,7 +382,7 @@
       list.innerHTML = isFpv
         ? `
           <li><kbd>Space</kbd> <strong>開閘反應 & 節奏打鞭</strong>：開閘瞬間按下搶先彈出；中段對準黃金區間打鞭加速。</li>
-          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：最後200米免睇節奏，等加速完結再按 <kbd>Space</kbd>；配速保護避免浪費體力。</li>
+          <li>🔥 <strong>最後 200 米「車輪鞭」解鎖</strong>：最後200米免睇節奏，等加速完結再按 <kbd>Space</kbd>；每鞭實際耗力，不設預留體力保護。</li>
           <li><kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd> <strong>左右移欄走位</strong>：香港右轉賽道向右貼近純白內欄慳位、向左移出外疊望空衝刺。</li>
           <li><kbd>↑</kbd> / <kbd>W</kbd> <strong>推騎</strong> ・ <kbd>↓</kbd> / <kbd>S</kbd> <strong>收韁留力</strong>：躲於前馬後「遮擋」可減少消耗，留力入直路後勁驚人！</li>
           <li><kbd>V</kbd> <strong>即時切換視角</strong>：隨時於「第一人稱」與「橫向視角」之間切換。</li>
@@ -1178,6 +1178,7 @@
     $('banner-distance').textContent = `${r.distance}米${r.venue.id === 'st_turf' && r.distance === 1000 ? ' (直路賽)' : ''}`;
     $('banner-going').textContent = r.going.name;
     $('banner-going').style.color = r.going.color;
+    $('banner-environment').textContent=HKData.describeEnvironment(r.environment);
     $('banner-prize').textContent = fmtMoney(r.prize);
     $('banner-tips').textContent = r.tipsterPicks.join(' - ');
   }
@@ -1381,6 +1382,7 @@
       fitBadgesHtml = `
         <span class="insp-badge">${surfaceText}</span>
         ${goingText ? `<span class="insp-badge">${goingText}</span>` : ''}
+        <span class="insp-badge">${HKData.courseFit(h,state.race.venue)>=1.008?'擅跑此馬場':HKData.courseFit(h,state.race.venue)<=.992?'此馬場適性較弱':'此馬場適性普通'}</span>
       `;
     }
 
@@ -1408,7 +1410,7 @@
       ? `${h.paddock.text}（外隊遠征香港，實際場地與轉彎適應力開跑後方見分曉！）`
       : h.paddock.text;
     $('insp-trackwork').textContent = h.trackwork;
-    $('insp-style-desc').textContent = h.style.desc;
+    $('insp-style-desc').textContent = h.style.desc+'｜'+(HKData.distanceFit(h,state.race.distance)>1?'途程不合：耗力較高':'途程適性正常／未有記錄');
 
     // 外隊馬匹專屬：在馬匹檢視卡底部顯示「買起策騎權／接受練馬師邀請」互動列
     const inspCard = $('horse-inspector');
@@ -1969,7 +1971,7 @@
       localPlayerId: isMpHost() ? HKMultiplayer.getMyId() : 'local',
       playerHorseNum: state.mode === 'jockey' ? state.jockeyMountNum : null,
       vehicleType: state.mode === 'jockey' ? state.jockeyVehicle : 'horse',
-      difficulty: $('jockey-difficulty')?.value || 'assisted',
+      difficulty: 'standard',
       overseasMode: state.mode === 'jockey' ? soloOverseasMode : null,
       humanPlayers: mpHumanPlayers,
       betHorseNums: betHorseNumsArr,
@@ -2292,14 +2294,14 @@
         }
       } else if (inWheelWhip) {
         $('pad-whip-label').textContent = '🔥 末段催策！';
-        if (whipHint) whipHint.textContent = p.stamina < 4 ? '體力已盡！' : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : '免睇節奏・亮燈再按';
+        if (whipHint) whipHint.textContent = p.stamina < HKPhysicsCore.whipSpec('perfect',true).cost/(HKPhysicsCore.STYLES[p.horse.style.id]||HKPhysicsCore.STYLES.midfield).burstEff ? '體力不足以催策！' : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : '免睇節奏・亮燈再按';
         if (whipBtn) {
           whipBtn.classList.remove('sweet-glow');
-          whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= 4 && p.whipBoostTimer <= 0.08 && eng.whipCooldown <= 0);
+          whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= HKPhysicsCore.whipSpec('perfect',true).cost/(HKPhysicsCore.STYLES[p.horse.style.id]||HKPhysicsCore.STYLES.midfield).burstEff && p.whipBoostTimer <= 0.08 && eng.whipCooldown <= 0);
         }
       } else {
         $('pad-whip-label').textContent = '節奏打鞭';
-        const inSweetSpot = p.whipBoostTimer <= 0.08 && Math.abs(eng.rhythmValue - 0.5) <= 0.135 && eng.whipCooldown <= 0 && eng.whipsUsed < eng.maxWhips && p.stamina >= 8;
+        const inSweetSpot = p.whipBoostTimer <= 0.08 && Math.abs(eng.rhythmValue - 0.5) <= 0.135 && eng.whipCooldown <= 0 && eng.whipsUsed < eng.maxWhips && p.stamina >= HKPhysicsCore.whipSpec('perfect',false).cost/(HKPhysicsCore.STYLES[p.horse.style.id]||HKPhysicsCore.STYLES.midfield).burstEff;
         if (whipBtn) {
           whipBtn.classList.remove('wheel-whip-glow');
           whipBtn.classList.toggle('sweet-glow', inSweetSpot);
@@ -2324,14 +2326,12 @@
         tag.textContent = '⚠️ 側邊有馬・保持方向待空位';
         tag.className = 'status-tag warn';
       } else if (p.isBoxed) {
-        tag.textContent = '⚠️ 前馬受阻・推騎輔助望空／手動移欄';
+        tag.textContent = '⚠️ 前馬受阻・請手動移欄望空';
         tag.className = 'status-tag warn';
       } else if (inWheelWhip) {
         tag.textContent = '🔥 最後200米・加速完結再催策！';
         tag.className = 'status-tag boost';
-      } else if (p.paceLimited) {
-        tag.textContent = '⚡ 配速保護・保留末段體力';
-        tag.className = 'status-tag draft';
+
       } else if (p.isFatigued) {
         tag.textContent = '💦 馬匹力弱，建議暫停打鞭';
         tag.className = 'status-tag warn';

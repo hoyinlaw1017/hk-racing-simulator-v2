@@ -214,6 +214,48 @@ const HKData = (() => {
     ]
   };
 
+  const WEATHER_LABELS=Object.freeze({clear:'晴朗',cloudy:'多雲',rain:'下雨',unknown:'未記錄'});
+  const envClamp=(v,lo,hi,f=0)=>Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):f;
+  function raceEnvironment(raw){
+    const r=raw||{};
+    return {weather:Object.hasOwn(WEATHER_LABELS,r.weather)?r.weather:'unknown',
+      temperature:envClamp(r.temperature,10,38,22),wind:envClamp(r.wind,-8,8),
+      bias:envClamp(r.bias,-1,1)};
+  }
+  function describeEnvironment(raw){
+    const e=raceEnvironment(raw);
+    if(e.weather==='unknown'&&!raw)return '天氣／跑道偏差未記錄';
+    const wind=Math.abs(e.wind)<.5?'微風':(e.wind>0?'終點直路逆風':'終點直路順風')+' '+Math.abs(e.wind).toFixed(1)+'m/s';
+    const bias=Math.abs(e.bias)<.15?'跑線均衡':(e.bias<0?'內欄較快':'外疊較快')+(Math.abs(e.bias)>.65?'（明顯）':'');
+    return e.weather==='unknown'?'天氣未記錄｜'+bias:WEATHER_LABELS[e.weather]+' '+e.temperature+'°C｜'+wind+'｜'+bias;
+  }
+  function newWeather(going){
+    const wet=['GY','Y','WF'].includes(going?.id);
+    return {weather:wet?(Math.random()<.75?'rain':'cloudy'):(Math.random()<.55?'clear':'cloudy'),
+      temperature:randInt(wet?17:21,wet?27:33),wind:Math.round(rand(-5,5)*10)/10,
+      bias:Math.round(rand(-.5,.5)*100)/100};
+  }
+  function raceConditions(base,going,venue,number){
+    const e=raceEnvironment(base||newWeather(going));
+    // Going and race count alone determine wear; display weather is never a physical input.
+    const wet=['GY','Y','WF'].includes(going.id);
+    const wear=Math.max(0,number-1)*(wet&&venue.surface==='turf'?.115:.035);
+    return {...e,bias:Math.round(envClamp(e.bias+wear,-1,1)*100)/100};
+  }
+  function courseFit(h,venue){
+    if(Number.isFinite(h.courseFit))return envClamp(h.courseFit,.96,1.04,1);
+    if(!h.horseId||!venue?.id)return 1;
+    return .980+.040*(horseHash(h.horseId+'|course|'+venue.id)%1001)/1000;
+  }
+  function distanceCategory(distance){
+    return distance<=1250?'sprint':distance<=1650?'mile':distance<=2050?'middle':'stay';
+  }
+  function distanceFit(h,distance){
+    const i=['sprint','mile','middle','stay'].indexOf(h.preferredDistance);
+    const j=['sprint','mile','middle','stay'].indexOf(distanceCategory(distance));
+    return i<0?1:1+.055*Math.min(3,Math.abs(i-j));
+  }
+  function horseHash(s){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0;}
   // 班次與賽事名稱
   const RACE_CLASSES = [
     { cls: '國際一級賽', tag: 'G1', minRating: 105, maxRating: 130, prize: 28000000, names: ['香港盃', '香港一哩錦標', '香港短途錦標', '女皇盃', '冠軍一哩賽', '香港瓶'] },
@@ -758,6 +800,7 @@ const HKData = (() => {
       ? sharedGoings[venue.surface]
       : pick(GOINGS[venue.surface]);
     const distance = spec ? spec.distance : pick(venue.distances);
+    const environment=raceConditions(meetingContext?.weather,going,venue,meetingContext?.surfaceRaceCounts?.[venue.surface]||raceNumber);
     const raceClassObj = spec
       ? { cls: spec.cls, tag: spec.tag, minRating: spec.minRating, maxRating: spec.maxRating, prize: spec.prize }
       : pick(RACE_CLASSES);
@@ -843,6 +886,10 @@ const HKData = (() => {
       // 場地與掛牌適應性：本地馬公開透明；外隊馬隱藏實際適性 (30% 刺客黑馬 / 30% 正常遠征 / 40% 到此一遊)！
       let surfaceFit = 1.0;
       let goingFit = 1.0;
+      let preferredSurface;
+      const identity='v2:'+(isOverseas?'ov:':'hk:')+(isOverseas?ovSpec.name:names[i]);
+      const category=getDistCategory(distance);
+      const preferredDistance=isOverseas&&Array.isArray(ovSpec.dist)&&ovSpec.dist.length&&!ovSpec.dist.includes(category)?ovSpec.dist[0]:category;
       let overseasAdapt = null;
       // Raw scouting indices: engine V2.3 compresses adverse effects for every runner.
       let overseasFit = 1.0;
@@ -871,9 +918,9 @@ const HKData = (() => {
         // 買起外隊策騎權費用：$18,000 ~ $36,000（依外隊評分與聲勢計算）
         overseasBuyoutCost = Math.round(Math.max(18000, Math.min(36000, 16000 + (rating - 110) * 750)) / 1000) * 1000;
       } else {
-        const prefSurface = Math.random() < 0.78 ? venue.surface : (venue.surface === 'turf' ? 'dirt' : 'turf');
-        surfaceFit = prefSurface === venue.surface ? rand(1.00, 1.022) : rand(0.968, 0.988);
-        goingFit = rand(0.988, 1.012);
+        preferredSurface = Math.random() < 0.78 ? venue.surface : (venue.surface === 'turf' ? 'dirt' : 'turf');
+        surfaceFit = preferredSurface === venue.surface ? rand(1.00, 1.022) : rand(0.968, 0.988);
+        goingFit = .988+.024*(horseHash(identity+'|'+going.id)%1001)/1000;
       }
       const draw = draws[i];
 
@@ -916,6 +963,9 @@ const HKData = (() => {
         stats: { speed, stamina, accel, gate },
         surfaceFit,
         goingFit,
+        courseFit:courseFit({horseId:identity},venue),
+        preferredDistance,
+        ...(preferredSurface?{preferredSurface}:{}),
         powerScore,
         // 外隊馬匹專屬屬性
         isOverseas,
@@ -974,6 +1024,7 @@ const HKData = (() => {
       prize: raceClassObj.prize,
       venue,
       going,
+      environment,
       distance,
       horses,
       tipsterPicks,
@@ -994,8 +1045,13 @@ const HKData = (() => {
       dirt: pick(GOINGS.dirt)
     };
     const specs = tpl.isRandom ? buildRandomMeetingSpecs(tpl.randomType) : tpl.races;
-    const meetingContext = { usedOverseasNames: new Set() };
-    const races = specs.map((spec, idx) => generateRace(idx + 1, spec.venueId, spec, sharedGoings, meetingContext));
+    const weather=newWeather(sharedGoings.turf);
+    const meetingContext={usedOverseasNames:new Set(),weather,surfaceRaceCounts:{}};
+    const races=specs.map((spec,idx)=>{
+      const surface=VENUES.find(v=>v.id===spec.venueId)?.surface||'turf';
+      meetingContext.surfaceRaceCounts[surface]=(meetingContext.surfaceRaceCounts[surface]||0)+1;
+      return generateRace(idx+1,spec.venueId,spec,sharedGoings,meetingContext);
+    });
     return {
       meetingNumber,
       templateId: tpl.id,
@@ -1214,17 +1270,21 @@ const HKData = (() => {
       const v=VENUES.find(v=>v.id===r.venue?.id),g=v&&(GOINGS[v.surface]||[]).find(g=>g.id===r.going?.id);
       check(v&&g&&v.distances.includes(r.distance)&&str(r.name)&&str(r.raceClass)&&str(r.classTag,12)&&num(r.prize,0,1000000000),'固定賽事場地、途程或獎金錯誤');
       check(Array.isArray(r.horses)&&r.horses.length>=2&&r.horses.length<=14&&unique(r.horses.map(h=>h.number))&&unique(r.horses.map(h=>h.draw)),'馬號或檔位重複');
-      const keys=['number','name','rating','weight','draw','jockey','trainer','style','coat','silk','paddock','trackwork','recentForm','stats','surfaceFit','goingFit','powerScore','isOverseas','overseasCountry','overseasAdapt','overseasFit','overseasStamMult','overseasAdaptLabel','overseasBuyoutCost','winOdds','placeOdds','winProb','isFavourite','oddsTrend'];
+      const keys=['number','name','rating','weight','draw','jockey','trainer','style','coat','silk','paddock','trackwork','recentForm','stats','surfaceFit','goingFit','courseFit','preferredDistance','preferredSurface','powerScore','isOverseas','overseasCountry','overseasAdapt','overseasFit','overseasStamMult','overseasAdaptLabel','overseasBuyoutCost','winOdds','placeOdds','winProb','isFavourite','oddsTrend'];
       const horses=r.horses.map(h=>{
         check(Number.isInteger(h.number)&&num(h.number,1,14)&&Number.isInteger(h.draw)&&num(h.draw,1,14)&&str(h.name,80)&&num(h.rating,0,150)&&num(h.weight,90,160)&&num(h.winOdds,1.1,99)&&num(h.placeOdds,1,28),'馬匹名稱、評分、負磅、檔位或賠率錯誤');
         check(h.stats&&['speed','stamina','accel','gate'].every(k=>num(h.stats[k],40,99))&&h.jockey&&str(h.jockey.name,80)&&['skill','gateSkill','whipSkill'].every(k=>num(h.jockey[k],40,100))&&h.coat&&h.silk&&h.paddock&&num(h.paddock.stamMult,.5,1.5)&&num(h.paddock.speedMult,.5,1.5),'馬匹詳細資料不完整');
         check(['surfaceFit','goingFit','overseasFit','overseasStamMult'].every(k=>num(h[k],.5,1.5)),'適應倍率不合法');
         const style=RUNNING_STYLES.find(s=>s.id===h.style?.id);check(style,'跑法錯誤');
+        if(h.courseFit!==undefined)check(num(h.courseFit,.96,1.04),'馬場適性倍率不合法');
+        if(h.preferredDistance!==undefined)check(['sprint','mile','middle','stay'].includes(h.preferredDistance),'距離適性錯誤');
+        if(h.preferredSurface!==undefined)check(['turf','dirt'].includes(h.preferredSurface),'場地適性錯誤');
         const copy={};for(const k of keys)if(h[k]!==undefined)copy[k]=_clone(h[k]);
         copy.style=_clone(style);copy.oddsTrend=0;return copy;
       });
       const min=Math.min(...horses.map(h=>h.winOdds));horses.forEach(h=>h.isFavourite=h.winOdds===min);
       return {raceNumber:i+1,name:r.name,raceClass:r.raceClass,classTag:r.classTag,prize:r.prize,venue:_clone(v),going:_clone(g),distance:r.distance,horses,
+        ...(r.environment?{environment:raceEnvironment(r.environment)}:{}),
         tipsterPicks:[...horses].sort((a,b)=>a.winOdds-b.winOdds).slice(0,4).map(h=>h.number),postTime:str(r.postTime,12)?r.postTime:formatPostTime(i+1,v.isNight),status:'open',results:null};
     });
     const sharedGoings={};for(const r of races)sharedGoings[r.venue.surface]=r.going;
@@ -1307,6 +1367,7 @@ const HKData = (() => {
     VENUES,
     MEETING_TEMPLATES,
     GOINGS,
+    raceEnvironment,describeEnvironment,distanceFit,courseFit,raceConditions,
     RACE_CLASSES,
     HORSE_NAMES,
     JOCKEYS,
