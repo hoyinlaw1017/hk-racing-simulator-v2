@@ -21,3 +21,5 @@
 - 2.5.0-ai2: preserve shared V2/V3 engine; predictive lane planning, common energy accounting, calibrated ability/weight slopes. No rubber band or forced margins. Incompatible deterministic physics must use separate MQTT revision/channel. Follow existing bounded test budgets.
 
 - V2.6 trial uses identical Preview 2c engine; do not alter V3 or import Firebase. Preserve V2 save/config compatibility; missing environment and aptitude are neutral. Weather presentation only. Do not claim live user testing from simulation. Follow existing bounded test budgets.
+
+- V2.6.1 trial: AI policy only; preserve physical core and human input. Use discrete hold/cruise/push, seek cover until attack, plan energy using physical cost. Judge pack spread, drafting, whole-field time gaps and fatigue rather than only winner margin. V3 untouched; retain existing test budgets and separate MQTT revision.
