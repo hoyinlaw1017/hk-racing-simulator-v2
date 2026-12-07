@@ -466,3 +466,139 @@ User feedback from eight 2026-12-07 14:27–14:34 replays: cover unstable, close
 ```
 
 Run node tests/riding-2.6.3.cjs [--player] (3 races).
+
+## Fixed-step cooldown precision follow-up
+Three additional scripted-jockey races, no balancing changes. A floating-point residual at 24 × 1/60 real seconds could defer a legal tap to the next input. Clamp near-zero residual to zero; verify 0.400-second accepted interval. Total 15 simulated races in this update. All-AI results above unchanged by this controller-only fix; no new all-AI rerun. Actual browser and human play not verified.
+```json
+{
+  "core": {
+    "holdRatio": 0.9899999999999999,
+    "holdCost": 0.6474996769608475,
+    "lane": 3.15,
+    "refreshAccepted": true,
+    "wheelCooldown": 0.4,
+    "wheelCost": 0.8,
+    "boost": 1.06,
+    "duration": 0.66
+  },
+  "report": [
+    {
+      "n": 3,
+      "half": 39.539,
+      "late": 57.959,
+      "tail": 24.222,
+      "timeGap": 3.197,
+      "draft": 57.348,
+      "boxed": 0,
+      "lateral": 0.868,
+      "reserve": 12.478,
+      "slow": 9,
+      "low": 0,
+      "aiCount": 10,
+      "pstat": {
+        "rank": 11,
+        "at25": {
+          "gap": 27.303,
+          "energy": 90.821
+        },
+        "at50": {
+          "gap": 41.395,
+          "energy": 76.509
+        },
+        "at75": {
+          "gap": 58.161,
+          "energy": 59.921
+        },
+        "at200": {
+          "gap": 63.682,
+          "energy": 42.548
+        },
+        "draft": 0,
+        "longestDraftFrames": 0,
+        "attempts": 19,
+        "success": 10,
+        "minimumTapInterval": 0.4
+      },
+      "winner": "stalker"
+    },
+    {
+      "n": 5,
+      "half": 24.033,
+      "late": 35.025,
+      "tail": 22.78,
+      "timeGap": 3.327,
+      "draft": 41.974,
+      "boxed": 0,
+      "lateral": 0.519,
+      "reserve": 13.011,
+      "slow": 5,
+      "low": 0,
+      "aiCount": 10,
+      "pstat": {
+        "rank": 10,
+        "at25": {
+          "gap": 13.278,
+          "energy": 91.28
+        },
+        "at50": {
+          "gap": 25.208,
+          "energy": 81.24
+        },
+        "at75": {
+          "gap": 36.056,
+          "energy": 71.005
+        },
+        "at200": {
+          "gap": 44.709,
+          "energy": 62.16
+        },
+        "draft": 61.371,
+        "longestDraftFrames": 116,
+        "attempts": 24,
+        "success": 12,
+        "minimumTapInterval": 0.4
+      },
+      "winner": "stalker"
+    },
+    {
+      "n": 8,
+      "half": 61.879,
+      "late": 83.916,
+      "tail": 36.164,
+      "timeGap": 4.605,
+      "draft": 56.782,
+      "boxed": 0.019,
+      "lateral": 0.63,
+      "reserve": 12.38,
+      "slow": 4,
+      "low": 0,
+      "aiCount": 10,
+      "pstat": {
+        "rank": 11,
+        "at25": {
+          "gap": 43.799,
+          "energy": 90.438
+        },
+        "at50": {
+          "gap": 64.111,
+          "energy": 75.486
+        },
+        "at75": {
+          "gap": 84.592,
+          "energy": 58.103
+        },
+        "at200": {
+          "gap": 90.32,
+          "energy": 32.457
+        },
+        "draft": 0,
+        "longestDraftFrames": 0,
+        "attempts": 21,
+        "success": 11,
+        "minimumTapInterval": 0.4
+      },
+      "winner": "closer"
+    }
+  ]
+}
+```

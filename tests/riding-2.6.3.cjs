@@ -39,6 +39,7 @@ if(player){const at=z=>{const f=frames.find(f=>f.runners.some(r=>r.n===pnum&&r.x
 pstat={rank:res.find(r=>r.horse.number===pnum).rank,at25:at(.25),at50:at(.50),at75:at(.75),at200:at(1-200/distance),draft:rr(100*pd/pt),longestDraftFrames:longest,attempts,success,minimumTapInterval:success>1?rr(Math.min(...acceptedTimes.slice(1).map((t,i)=>t-acceptedTimes[i]))):null};}
 report.push({n,half:rr(span(.5)),late:rr(span(.75)),tail:rr(res.at(-1).lengthsBehind),timeGap:rr(res.at(-1).finishTime-res[0].finishTime),draft:rr(100*draft/total),boxed:rr(100*box/total),lateral:rr(lateral/ai.length),reserve:rr(reserve/ai.length),slow,low,aiCount:ai.length,pstat,winner:res[0].horse.style.id});
 }
+if(verify&&player)check(report.some(r=>r.pstat.minimumTapInterval!==null&&r.pstat.minimumTapInterval<=.401),'0.4-second wheel cooldown reachable on fixed step');
 return {core,report};
 }
 if(typeof module!=='undefined')module.exports={run};

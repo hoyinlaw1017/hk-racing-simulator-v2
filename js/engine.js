@@ -211,7 +211,7 @@ const HKPhysicsCore = (() => {
     const actualCost=spec.cost/s.burstEff;
     if((!wheel&&r.whipBoostTimer>.08)||r.stamina<actualCost)return null;
     r.stamina-=actualCost;
-    // Refresh a single boost, never add powers or durations. Preserve any stronger active boost until a normal expiry; a wheel tap replaces it with the wheel spec.
+    // Refresh a single boost, never add powers or durations. A wheel tap replaces the previous boost with the wheel spec.
     r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipAnimTimer=wheel?.24:.35;
     return spec;
   }
@@ -745,7 +745,10 @@ const HKRaceEngine = (() => {
       this.rhythmPhase += clampedDt * 4.4;
       this.rhythmValue = (Math.sin(this.rhythmPhase) + 1) * 0.5;
       Object.values(this.controllers).forEach(c => {
-        if (c.whipCooldown > 0) c.whipCooldown = Math.max(0, c.whipCooldown - clampedDt);
+        if (c.whipCooldown > 0) {
+          const next=c.whipCooldown-clampedDt;
+          c.whipCooldown=next<=1e-9?0:next;
+        }
       });
       const localC = this.controllers[this.localPlayerId];
       if (localC) {
