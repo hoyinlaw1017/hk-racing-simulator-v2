@@ -7,8 +7,8 @@
 
 const HKMultiplayer = (() => {
   const MAX_PLAYERS = 4;
-  const TOPIC_ROOT = 'hkracing26/v2-style-310'; // isolated from incompatible legacy versions
-  const PHYSICS_REVISION = '3.1.0-style-physics';
+  const TOPIC_ROOT = 'hkracing26/v2-gate-wheel-311'; // isolated from incompatible legacy versions
+  const PHYSICS_REVISION = '3.1.1-gate-wheel';
   const RACE_GRACE_MS = 120000, IDLE_GRACE_MS = 600000;
   const HOST_WARN_MS = 12000, SNAP_BUFFER_SEC = 0.16, MAX_PREDICT_SEC = 0.10;
   const SNAP_BUFFER_SIZE = 24;
@@ -1331,7 +1331,7 @@ const HKMultiplayer = (() => {
           stamina: 100, maxStamina: 100,
           whipBoostTimer: 0, whipAnimTimer: 0,
           isDrafting: false, isBoxed: false, isFatigued: false, finished: false,
-          rank: h.draw
+          rank: 0
         };
       }),
 
@@ -1557,7 +1557,7 @@ const HKMultiplayer = (() => {
         }
 
         const sorted = this.getSortedRunners();
-        sorted.forEach((r, idx) => { r.rank = idx + 1; });
+        HKPhysicsCore.rankRunners(sorted);
         const leadProg = Math.min(1, sorted[0].x / this.race.distance);
         HKSound.setCrowdIntensity(leadProg);
       },

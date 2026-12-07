@@ -2225,7 +2225,7 @@
           padOut.querySelector('.steer-arrow').textContent = ori.innerAtTop ? '▼' : '▲';
         }
       }
-      $('hud-rank-badge').textContent = `第 ${p.rank} 位 / ${eng.runners.length}`;
+      $('hud-rank-badge').textContent = p.rank>0 ? `第 ${p.rank} 位 / ${eng.runners.length}` : '尚未排名';
       $('hud-speed').textContent = `${(p.speed * 3.6).toFixed(1)} km/h`;
 
       const stamPct = Math.round((p.stamina / p.maxStamina) * 100);

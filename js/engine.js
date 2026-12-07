@@ -31,6 +31,30 @@ const HKPhysicsCore = (() => {
     const base=3.7+.065*(rating-75)+.014*(skill-88);
     return clamp(base*traits(r).gate*({perfect:1.22,good:1,slow:.62,early:.48}[quality]||.62),1.2,6.8);
   }
+  // One seeded gate draw, with outcome and reaction interval derived from the same sample.
+  // Horse gate rating is primary; jockey gate skill is secondary. Draw does not enter.
+  function aiGateEvent(r,roll){
+    const rating=.70*r.horse.stats.gate+.30*r.horse.jockey.gateSkill;
+    const delta=rating-80,u=clamp(roll,0,1-1e-12);
+    const early=clamp(.045-.001*delta,.012,.085);
+    const slow=clamp(.15-.004*delta,.045,.28);
+    const perfect=clamp(.43+.012*delta,.20,.70);
+    if(u<early)return {quality:'early',reaction:0};
+    if(u<early+perfect)return {quality:'perfect',reaction:.035+.195*(u-early)/perfect};
+    if(u<1-slow)return {quality:'good',reaction:.25+.34*(u-early-perfect)/(1-slow-early-perfect)};
+    return {quality:'slow',reaction:.60};
+  }
+  // Equal longitudinal positions are not ordered by gate or horse number.
+  // Rank zero is the unstarted state; exact ties share a competition rank.
+  function rankRunners(sorted){
+    let rank=0,previous=null;
+    sorted.forEach((r,i)=>{
+      if(!r.finished&&r.x<=0&&!sorted[0].finished&&sorted[0].x<=0){r.rank=0;return;}
+      const tie=previous&&(r.finished&&previous.finished?Number.isFinite(r.finishTime)&&r.finishTime===previous.finishTime:!r.finished&&!previous.finished&&r.x===previous.x);
+      if(!tie)rank=i+1;
+      r.rank=rank;previous=r;
+    });
+  }
   // Three command knots per style. Interpolate for API compatibility; human and AI still choose discrete commands.
   function curve(u,points){
     const x=clamp(u,0,1);
@@ -55,12 +79,20 @@ const HKPhysicsCore = (() => {
     const e=r.environment||{},line=clamp((lane-3.15)/3,-1,1),quality=n(e.bias,0)*line;
     return {speed:1+.018*quality,cost:1-.075*quality};
   }
-  function target(r,u,boost=0,lane=r.lane){
+  // The old cap remains the ordinary target ceiling. Wheel-whip headroom depends
+  // on individual speed and acceleration ratings, never race rank or running style.
+  function wheelSpeedLimit(r){
+    return LIMIT+clamp(.20+.025*(r.horse.stats.speed-65)+.020*(r.horse.stats.accel-65),.15,1.45);
+  }
+  function target(r,u,boost=0,lane=r.lane,wheel=r.whipWheel===true){
     const s=traits(r),e=clamp(r.stamina/r.maxStamina,0,1);
     const accel=clamp(.75+.010*(r.horse.stats.accel-50),.65,1.24);
     // At low but positive energy a paid burst can still work; zero energy means zero burst.
     const reserve=Math.sqrt(clamp(e/s.burstAt,0,1));
-    return Math.min(LIMIT,r.maxSpeed*(ratio(r,u)*fatigue(r,e)+boost*s.burst*accel*reserve)*laneFactors(r,lane).speed);
+    const raw=r.maxSpeed*(ratio(r,u)*fatigue(r,e)+boost*s.burst*accel*reserve)*laneFactors(r,lane).speed;
+    if(!wheel||!(boost>0)||raw<=LIMIT)return Math.min(LIMIT,raw);
+    const headroom=wheelSpeedLimit(r)-LIMIT;
+    return LIMIT+headroom*(1-Math.exp(-(raw-LIMIT)/headroom));
   }
   function stride(r,u,boost,dist,traffic,simDt){
     const s=traits(r),draft=traffic.drafting?.70:1,old=r.speed;
@@ -76,7 +108,7 @@ const HKPhysicsCore = (() => {
     const wanted=Math.min(desired,safe);
     r.isBoxed=wanted<desired-.15;
     const acceleration=3*r.accelPower*s.accel*(1+Math.max(0,boost)*4*s.burst)*(.78+.22*Math.sqrt(clamp(e/fatigueThreshold(r),0,1)));
-    const speed=clamp(old+clamp(wanted-old,-5.5*simDt,acceleration*simDt),0,LIMIT);
+    const speed=clamp(old+clamp(wanted-old,-5.5*simDt,acceleration*simDt),0,wheelSpeedLimit(r));
     const work=s.accelWork*Math.max(0,speed-old)*r.stamEff;
     r.stamina=Math.max(0,r.stamina-work);
     return speed;
@@ -234,10 +266,10 @@ const HKPhysicsCore = (() => {
     if((!wheel&&r.whipBoostTimer>.08)||r.stamina<actualCost)return null;
     r.stamina-=actualCost;
     // Refresh a single boost, never add powers or durations. A wheel tap replaces the previous boost with the wheel spec.
-    r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipDuration=spec.duration;r.whipAnimTimer=wheel?.24:.35;
+    r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipDuration=spec.duration;r.whipWheel=wheel;r.whipAnimTimer=wheel?.24:.35;
     return spec;
   }
-  return Object.freeze({PACE,STYLES,profile,manual,gateSpeed,target,cost,laneFactors,stride,burstResponse,fatigueThreshold,traffic,laneSafe,planLane,travel,aiPace,aiCost,aiReserve,aiAttack,tactic,packContext,whip,whipSpec});
+  return Object.freeze({PACE,STYLES,profile,manual,gateSpeed,aiGateEvent,rankRunners,wheelSpeedLimit,target,cost,laneFactors,stride,burstResponse,fatigueThreshold,traffic,laneSafe,planLane,travel,aiPace,aiCost,aiReserve,aiAttack,tactic,packContext,whip,whipSpec});
 })();
 
 // ============================================================
@@ -248,7 +280,6 @@ const HKRaceEngine = (() => {
   const NUM_LANES = 7; // 0 = 最內欄 (慳位), 6 = 最外疊
   const TIME_SCALE = 2.45; // 模擬倍速 (讓 1200m 約 29 秒完成，節奏緊湊刺激)
   const HORSE_LENGTH_M = 2.45; // 1 個馬位約 2.45 米
-  const HORSE_SPEED_LIMIT = 19.7; // m/s; provisional calibration, not a biological absolute
   const BODY_LENGTH_M = 1.70; // forgiving collision core; margins still use 2.45m
   const LANE_CLEARANCE = 0.32; // renderer lane units; gate spacing is at least 0.50
   const MAX_REPLAY_INPUT_EVENTS = 12000;
@@ -547,7 +578,7 @@ const HKRaceEngine = (() => {
           finishTime: null,
           finishSpeed: null,
           distanceTravelled: 0,
-          rank: horse.draw,
+          rank: 0, // not ranked before any horse has moved
           // AI 決策計時器 (使用確定性種子 RNG)
           aiRng: createSeededRng((this.seed ^ Math.imul(horse.number, 0x9e3779b9)) >>> 0),
           aiLaneTimer: this._rand(0.6, 1.6),
@@ -821,6 +852,15 @@ const HKRaceEngine = (() => {
         }
       }
 
+      // AI reacts within the same grade windows as a human, starting from the same
+      // slow fallback speed. Late/missed reactions do not receive a retroactive distance bonus.
+      for(const r of this.runners){
+        if(!r.pendingAIGate||this.elapsedReal+1e-9<r.pendingAIGate.at)continue;
+        const event=r.pendingAIGate;r.pendingAIGate=null;
+        if(event.quality==='perfect'||event.quality==='good')r.speed=Math.max(r.speed,HKPhysicsCore.gateSpeed(r,event.quality));
+        r.aiGateQuality=event.quality;
+        this._recordInput(r.horse.number,'ai_gate',{category:'gate',type:event.quality,reaction:event.reaction});
+      }
       // Playback changes the number of fixed steps, never their physical duration.
       const simDt = clampedDt * TIME_SCALE;
       this._recordControlChanges();
@@ -1049,8 +1089,12 @@ const HKRaceEngine = (() => {
         if (hCtrl) {
           r.speed = r.vehicle !== 'horse' ? (hCtrl.gateQuality === 'early' ? 6.2 : 7.6) : HKPhysicsCore.gateSpeed(r,hCtrl.gateQuality==='early'?'early':'slow');
         } else {
-          const chance=.45+(r.horse.jockey.gateSkill-88)*.012;
-          r.speed=HKPhysicsCore.gateSpeed(r,gateNoise<(-.6+1.4*clamp(chance,.15,.78))?'perfect':'good');
+          const event=HKPhysicsCore.aiGateEvent(r,(gateNoise+.6)/1.4);
+          r.speed=HKPhysicsCore.gateSpeed(r,event.quality==='early'?'early':'slow');
+          if(event.quality==='early'){
+            r.aiGateQuality='early';
+            this._recordInput(r.horse.number,'ai_gate',{category:'gate',type:'early',reaction:0});
+          }else r.pendingAIGate={...event,at:this.gateOpenTime+event.reaction};
         }
       }
 
@@ -1059,17 +1103,8 @@ const HKRaceEngine = (() => {
         this.onGateEvent({ type: 'open', text: '🔔 閘門打開！立即按 [打鞭 / 空白鍵] 出閘！' });
       }
 
-      const outSorted = [...this.runners].sort((a, b) => b.speed - a.speed);
-      const isMpJockey = this.mode === 'jockey' && this.humanPlayers.length > 1;
-      const gateMsg = typeof HKCommentary !== 'undefined'
-        ? HKCommentary.SCRIPTS.gateOpen(
-            outSorted[0].horse,
-            outSorted[1].horse,
-            isMpJockey && outSorted[0].humanPlayerId ? { id: outSorted[0].humanPlayerId, name: outSorted[0].humanPlayerName } : null,
-            isMpJockey && outSorted[1].humanPlayerId ? { id: outSorted[1].humanPlayerId, name: outSorted[1].humanPlayerName } : null
-          )
-        : HKData.COMMENTARY.gateOpen(outSorted[0].horse);
-      this._emitCommentary(`🔔 ${gateMsg}`, { priority: 3, excitement: 0.55 });
+      // At the gate instant no runner has actually taken the lead yet.
+      this._emitCommentary('🔔 閘門打開，賽事開始！', { priority: 3, excitement: 0.55 });
       this._recordReplayFrame(true);
     }
 
@@ -1119,7 +1154,7 @@ const HKRaceEngine = (() => {
       const reserve=C.aiReserve(r,remaining,dist);
       const projected=C.aiCost(r,C.PACE.cruise,dist,remaining,1);
       const gradeCost=C.whipSpec('miss',wheel).cost/(C.STYLES[r.horse.style.id]||C.STYLES.midfield).burstEff;
-      const useful=C.target(r,effort,.06)>C.target(r,effort)+.12;
+      const useful=C.target(r,effort,.06,r.lane,wheel)>C.target(r,effort)+.12;
       if(attack&&effort!==C.PACE.hold&&useful&&!traffic.boxed&&r.aiWhipTimer<=0&&r.whipBoostTimer<=(wheel?.16:.08)&&(wheel||r.aiWhipsUsed<12)&&r.stamina>reserve+projected+gradeCost){
         const roll=r.aiRng(),skill=clamp((r.horse.jockey.whipSkill-70)/50,.2,.65);
         const grade=wheel||roll<skill?'perfect':roll<.86?'good':'miss';
@@ -1168,10 +1203,7 @@ const HKRaceEngine = (() => {
     }
 
     _updateRankings() {
-      const sorted = this.getSortedRunners();
-      sorted.forEach((r, idx) => {
-        r.rank = idx + 1;
-      });
+      HKPhysicsCore.rankRunners(this.getSortedRunners());
     }
 
     getSortedRunners() {
@@ -1391,7 +1423,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '3.1.0-style-physics',
+          physicsRevision: '3.1.1-gate-wheel',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,

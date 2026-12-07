@@ -243,3 +243,7 @@
 四種跑法各自具備步速/耗能曲線、加速成本、爆發包絡及疲勞特性，共享碰撞場地等核心。維持0.4秒車輪鞭及無強制留力。詳見[測試紀錄](docs/style-physics-2.7.md)。
 
 V2.7 candidate validation: running style is a tendency, not a mandatory strategy. See [pace-scenario diagnostics](docs/style-physics-2.7.md). No runtime changes in this validation commit.
+
+
+### V2.7.1 Gate & Wheel Whip（候選版）
+檔位只決定初始橫向位置；實際移動前不顯示名次。AI依出閘能力及確定性隨機數產生四種出閘事件。車輪鞭依速度及爆發能力突破原有19.7m/s上限。詳見[測試記錄](docs/gate-wheel-2.7.1.md)。
