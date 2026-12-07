@@ -10,7 +10,7 @@ const HKPhysicsCore = (() => {
     front:Object.freeze({gate:1.13,cruise:1.012,pace:[.982,1.013,1.094],energy:[.47,.61,1.28],accel:1.06,accelWork:.13,speedWork:1.0,burst:.64,burstEff:.94,burstDuration:.95,fade:.32,fatigueAt:.15,fatigueFloor:.74,burstAt:.14}),
     stalker:Object.freeze({gate:1.06,cruise:1.004,pace:[.993,1.013,1.087],energy:[.39,.59,1.43],accel:1.00,accelWork:.11,speedWork:.86,burst:1.05,burstEff:1.08,burstDuration:1.05,fade:.26,fatigueAt:.16,fatigueFloor:.73,burstAt:.12}),
     midfield:Object.freeze({gate:.98,cruise:1.000,pace:[1.000,1.013,1.086],energy:[.33,.56,1.45],accel:1.02,accelWork:.085,speedWork:.65,burst:1.62,burstEff:1.26,burstDuration:1.32,fade:.20,fatigueAt:.17,fatigueFloor:.72,burstAt:.105}),
-    closer:Object.freeze({gate:.96,cruise:1.000,pace:[1.003,1.013,1.091],energy:[.28,.54,1.83],accel:.96,accelWork:.065,speedWork:.48,burst:2.25,burstEff:1.48,burstDuration:1.02,fade:.52,fatigueAt:.145,fatigueFloor:.72,burstAt:.075})
+    closer:Object.freeze({gate:.99,cruise:1.006,pace:[1.007,1.013,1.091],energy:[.28,.54,2.03],accel:1.01,accelWork:.065,speedWork:.48,burst:2.48,burstEff:1.48,burstDuration:1.02,fade:.42,fatigueAt:.145,fatigueFloor:.72,burstAt:.075})
   });
   const traits=r=>STYLES[r.horse?.style?.id]||STYLES.midfield;
   function profile(h,going,form,race={}){

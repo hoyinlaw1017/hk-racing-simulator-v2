@@ -930,3 +930,547 @@ Matrix: 16 isolated straight 1600m good-ground races per version, identical four
 }
 ```
 Run node tests/style-physics-2.7.cjs (16 races); field suite node tests/style-field-2.7.cjs [--player] (3 races; programmatic goingOverride supported).
+
+## Candidate round 2 (final budget)
+Change only closer gate, cruise, low-effort speed, acceleration, sustained push cost, burst strength and fade; not a new rank or stage bonus. Rerun four selected solo cells (front/front and closer/front, midfield, closer), six reconstructed fields and six equal-ability all-AI races (three paired cards: 1200 G,1600 Y,2000 Y). First-round remaining cells not re-run: changes limited to closer physics, so do not treat as a new complete tactical matrix. Total 60 simulations this dialogue, 2 rounds. Candidate 2 promotion gate includes improved wet fixed jockey margin/rank, no regression beyond thresholds in pack and closer margin, closer late faster than tested early or long sustained strategy, and equal-field closer margin. Gate false. The fixed jockey script is the earlier no-steering script, not actual user replay; tests insufficient for full game balance and real player feel. No further tuning this dialogue. V3 unchanged.
+
+```json
+{
+  "mat": [
+    {
+      "style": "front",
+      "tactic": "front",
+      "time": 92.497,
+      "energy": 7.76,
+      "emptyAt": null,
+      "at400": 39.93,
+      "last400": 22.1,
+      "peak": 18.979,
+      "whips": 11
+    },
+    {
+      "style": "closer",
+      "tactic": "front",
+      "time": 95.829,
+      "energy": 0,
+      "emptyAt": 1493.9,
+      "at400": 26.82,
+      "last400": 24.779,
+      "peak": 19.7,
+      "whips": 6
+    },
+    {
+      "style": "closer",
+      "tactic": "midfield",
+      "time": 93.15,
+      "energy": 0,
+      "emptyAt": 1533.2,
+      "at400": 43.58,
+      "last400": 22.385,
+      "peak": 19.7,
+      "whips": 15
+    },
+    {
+      "style": "closer",
+      "tactic": "closer",
+      "time": 93.283,
+      "energy": 22.63,
+      "emptyAt": null,
+      "at400": 73.04,
+      "last400": 20.477,
+      "peak": 19.7,
+      "whips": 14
+    }
+  ],
+  "fields": [
+    {
+      "goingOverride": "GF",
+      "player": false,
+      "next": {
+        "core": {
+          "holdRatio": 0.9940769990128333,
+          "holdCost": 0.5185185185185185,
+          "lane": 3.15,
+          "refreshAccepted": true,
+          "wheelCooldown": 0.4,
+          "wheelCost": 0.65,
+          "boost": 1.06,
+          "duration": 0.714
+        },
+        "report": [
+          {
+            "n": 3,
+            "half": 14.085,
+            "late": 14.538,
+            "tail": 22.189,
+            "timeGap": 2.759,
+            "draft": 43.194,
+            "boxed": 0.452,
+            "lateral": 0.552,
+            "reserve": 14.297,
+            "slow": 2,
+            "low": 0,
+            "aiCount": 11,
+            "pstat": null,
+            "winner": "midfield",
+            "closerRanks": [
+              6,
+              11
+            ],
+            "closerMargins": [
+              8.273498706468567,
+              22.188549533162696
+            ],
+            "playerMargin": null
+          },
+          {
+            "n": 5,
+            "half": 15.162,
+            "late": 17.759,
+            "tail": 23.513,
+            "timeGap": 2.924,
+            "draft": 47.727,
+            "boxed": 0.266,
+            "lateral": 0.986,
+            "reserve": 16.528,
+            "slow": 1,
+            "low": 0,
+            "aiCount": 11,
+            "pstat": null,
+            "winner": "stalker",
+            "closerRanks": [
+              7,
+              9
+            ],
+            "closerMargins": [
+              5.005887101628055,
+              10.079880643496086
+            ],
+            "playerMargin": null
+          },
+          {
+            "n": 8,
+            "half": 21.868,
+            "late": 24.857,
+            "tail": 35.04,
+            "timeGap": 4.499,
+            "draft": 41.085,
+            "boxed": 0.193,
+            "lateral": 0.273,
+            "reserve": 12.816,
+            "slow": 1,
+            "low": 0,
+            "aiCount": 11,
+            "pstat": null,
+            "winner": "closer",
+            "closerRanks": [
+              1,
+              4
+            ],
+            "closerMargins": [
+              0,
+              6.74782891597346
+            ],
+            "playerMargin": null
+          }
+        ]
+      },
+      "nm": {
+        "half": 17.03833333333333,
+        "tail": 26.913999999999998,
+        "closerRank": 6.333333333333333,
+        "closerMargin": 8.715940816788143,
+        "playerRank": null,
+        "playerMargin": null,
+        "slow": 4,
+        "reserve": 14.546999999999999,
+        "draft": 44.002,
+        "boxed": 0.3036666666666667
+      }
+    },
+    {
+      "goingOverride": "Y",
+      "player": true,
+      "next": {
+        "core": {
+          "holdRatio": 0.9940769990128333,
+          "holdCost": 0.5185185185185185,
+          "lane": 3.15,
+          "refreshAccepted": true,
+          "wheelCooldown": 0.4,
+          "wheelCost": 0.65,
+          "boost": 1.06,
+          "duration": 0.714
+        },
+        "report": [
+          {
+            "n": 3,
+            "half": 32.846,
+            "late": 47.785,
+            "tail": 17.802,
+            "timeGap": 2.687,
+            "draft": 34.672,
+            "boxed": 0.051,
+            "lateral": 0.588,
+            "reserve": 12.994,
+            "slow": 2,
+            "low": 0,
+            "aiCount": 10,
+            "pstat": {
+              "rank": 10,
+              "at25": {
+                "gap": 22.143,
+                "energy": 92.45
+              },
+              "at50": {
+                "gap": 34.265,
+                "energy": 78.56
+              },
+              "at75": {
+                "gap": 48.381,
+                "energy": 61.797
+              },
+              "at200": {
+                "gap": 52.248,
+                "energy": 41.422
+              },
+              "draft": 0,
+              "longestDraftFrames": 0,
+              "attempts": 18,
+              "success": 9,
+              "minimumTapInterval": 0.4
+            },
+            "winner": "stalker",
+            "closerRanks": [
+              10,
+              11
+            ],
+            "closerMargins": [
+              12.707165582119263,
+              17.80160950041003
+            ],
+            "playerMargin": 12.707165582119263
+          },
+          {
+            "n": 5,
+            "half": 17.364,
+            "late": 24.86,
+            "tail": 22.228,
+            "timeGap": 3.303,
+            "draft": 65.693,
+            "boxed": 0.472,
+            "lateral": 0.63,
+            "reserve": 14.107,
+            "slow": 0,
+            "low": 0,
+            "aiCount": 10,
+            "pstat": {
+              "rank": 6,
+              "at25": {
+                "gap": 10.987,
+                "energy": 92.708
+              },
+              "at50": {
+                "gap": 17.984,
+                "energy": 80.894
+              },
+              "at75": {
+                "gap": 23.867,
+                "energy": 68.824
+              },
+              "at200": {
+                "gap": 27.579,
+                "energy": 54.235
+              },
+              "draft": 15.274,
+              "longestDraftFrames": 28,
+              "attempts": 20,
+              "success": 11,
+              "minimumTapInterval": 0.4
+            },
+            "winner": "stalker",
+            "closerRanks": [
+              6,
+              9
+            ],
+            "closerMargins": [
+              2.1230946789793586,
+              15.686103077402338
+            ],
+            "playerMargin": 2.1230946789793586
+          },
+          {
+            "n": 8,
+            "half": 49.346,
+            "late": 61.264,
+            "tail": 57.381,
+            "timeGap": 8.146,
+            "draft": 55.35,
+            "boxed": 0.035,
+            "lateral": 0.49,
+            "reserve": 12.85,
+            "slow": 0,
+            "low": 0,
+            "aiCount": 10,
+            "pstat": {
+              "rank": 9,
+              "at25": {
+                "gap": 38.969,
+                "energy": 92.395
+              },
+              "at50": {
+                "gap": 50.172,
+                "energy": 77.902
+              },
+              "at75": {
+                "gap": 63.386,
+                "energy": 60.116
+              },
+              "at200": {
+                "gap": 92.657,
+                "energy": 29.328
+              },
+              "draft": 10.339,
+              "longestDraftFrames": 61,
+              "attempts": 22,
+              "success": 11,
+              "minimumTapInterval": 0.4
+            },
+            "winner": "closer",
+            "closerRanks": [
+              1,
+              9
+            ],
+            "closerMargins": [
+              0,
+              32.842410015306825
+            ],
+            "playerMargin": 32.842410015306825
+          }
+        ]
+      },
+      "nm": {
+        "half": 33.185333333333325,
+        "tail": 32.470333333333336,
+        "closerRank": 7.666666666666667,
+        "closerMargin": 13.52673047570297,
+        "playerRank": 8.333333333333334,
+        "playerMargin": 15.89089009213515,
+        "slow": 2,
+        "reserve": 13.317,
+        "draft": 51.905,
+        "boxed": 0.18600000000000003
+      }
+    }
+  ],
+  "equalOld": {
+    "core": {
+      "holdRatio": 0.9899999999999999,
+      "holdCost": 0.6474996769608475,
+      "lane": 3.15,
+      "refreshAccepted": true,
+      "wheelCooldown": 0.4,
+      "wheelCost": 0.8,
+      "boost": 1.06,
+      "duration": 0.66
+    },
+    "report": [
+      {
+        "n": 101,
+        "half": 25.323,
+        "late": 27.325,
+        "tail": 14.303,
+        "timeGap": 1.779,
+        "draft": 42.744,
+        "boxed": 0,
+        "lateral": 0.33,
+        "reserve": 14.19,
+        "slow": 5,
+        "low": 0,
+        "aiCount": 8,
+        "pstat": null,
+        "podium": [
+          "closer",
+          "front",
+          "stalker"
+        ],
+        "winner": "closer",
+        "closerRanks": [
+          1,
+          5
+        ],
+        "closerMargins": [
+          0,
+          6.756443184443663
+        ],
+        "playerMargin": null
+      },
+      {
+        "n": 102,
+        "half": 20.961,
+        "late": 25.395,
+        "tail": 11.731,
+        "timeGap": 1.79,
+        "draft": 39.72,
+        "boxed": 0,
+        "lateral": 0.468,
+        "reserve": 12.495,
+        "slow": 4,
+        "low": 0,
+        "aiCount": 8,
+        "pstat": null,
+        "podium": [
+          "closer",
+          "closer",
+          "midfield"
+        ],
+        "winner": "closer",
+        "closerRanks": [
+          1,
+          2
+        ],
+        "closerMargins": [
+          0,
+          0.5845859292695392
+        ],
+        "playerMargin": null
+      },
+      {
+        "n": 103,
+        "half": 28.885,
+        "late": 18.329,
+        "tail": 24.577,
+        "timeGap": 4.078,
+        "draft": 31.535,
+        "boxed": 0,
+        "lateral": 0.263,
+        "reserve": 12.271,
+        "slow": 1,
+        "low": 0,
+        "aiCount": 8,
+        "pstat": null,
+        "podium": [
+          "closer",
+          "midfield",
+          "front"
+        ],
+        "winner": "closer",
+        "closerRanks": [
+          1,
+          6
+        ],
+        "closerMargins": [
+          0,
+          18.937668228575443
+        ],
+        "playerMargin": null
+      }
+    ]
+  },
+  "equalNew": {
+    "core": {
+      "holdRatio": 0.9940769990128333,
+      "holdCost": 0.5185185185185185,
+      "lane": 3.15,
+      "refreshAccepted": true,
+      "wheelCooldown": 0.4,
+      "wheelCost": 0.65,
+      "boost": 1.06,
+      "duration": 0.714
+    },
+    "report": [
+      {
+        "n": 101,
+        "half": 18.088,
+        "late": 18.644,
+        "tail": 18.552,
+        "timeGap": 2.307,
+        "draft": 46.462,
+        "boxed": 0.59,
+        "lateral": 0.456,
+        "reserve": 16.317,
+        "slow": 1,
+        "low": 0,
+        "aiCount": 8,
+        "pstat": null,
+        "podium": [
+          "closer",
+          "midfield",
+          "front"
+        ],
+        "winner": "closer",
+        "closerRanks": [
+          1,
+          4
+        ],
+        "closerMargins": [
+          0,
+          2.058423888223144
+        ],
+        "playerMargin": null
+      },
+      {
+        "n": 102,
+        "half": 18.513,
+        "late": 28.214,
+        "tail": 20.051,
+        "timeGap": 2.977,
+        "draft": 37.527,
+        "boxed": 0.109,
+        "lateral": 0.247,
+        "reserve": 12.959,
+        "slow": 2,
+        "low": 0,
+        "aiCount": 8,
+        "pstat": null,
+        "podium": [
+          "midfield",
+          "closer",
+          "closer"
+        ],
+        "winner": "midfield",
+        "closerRanks": [
+          2,
+          3
+        ],
+        "closerMargins": [
+          1.0206810141575378,
+          3.778697458454919
+        ],
+        "playerMargin": null
+      },
+      {
+        "n": 103,
+        "half": 15.547,
+        "late": 29.577,
+        "tail": 26.46,
+        "timeGap": 4.15,
+        "draft": 30.9,
+        "boxed": 0.044,
+        "lateral": 0.525,
+        "reserve": 12.739,
+        "slow": 2,
+        "low": 0,
+        "aiCount": 8,
+        "pstat": null,
+        "podium": [
+          "midfield",
+          "closer",
+          "closer"
+        ],
+        "winner": "midfield",
+        "closerRanks": [
+          2,
+          3
+        ],
+        "closerMargins": [
+          2.615130276207256,
+          4.727500649037823
+        ],
+        "playerMargin": null
+      }
+    ]
+  },
+  "gate": false
+}
+```
