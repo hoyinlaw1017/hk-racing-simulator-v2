@@ -35,3 +35,5 @@
 - Physics preview: do not merge to production until user riding validation. All horse forces and energy must be shared across human/AI; no hidden player effort cap, no mandatory reserve, no rank rubber band. Assisted steering is not AI difficulty. Maximum20 races, 24000 steps each,15s total per test batch; do not repeat endlessly. No Firebase usage.
 
 - Physics Preview 2: style traits are physical (gate/cruise/high-effort cost/whip response), not rank bonuses. Weather/going/lane bias stored on race snapshots, no live API or Firebase requests. Unified AI, manual steering, no forced energy reserve. Validate correct vs wrong tactics before merge; no claim of balance based only on average margin.
+
+- Preview 2c supersedes weather mechanics: weather/temperature/wind are presentation-only; never alter going, track wear, stride or AI because of these fields. Environment physics uses going, track bias, geometry and traffic only. Keep aptitude/style coefficients unchanged for this simplification. Prove weather-only changes produce identical replay frames.

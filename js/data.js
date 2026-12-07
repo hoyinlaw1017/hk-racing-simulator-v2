@@ -237,7 +237,7 @@ const HKData = (() => {
   }
   function raceConditions(base,going,venue,number){
     const e=raceEnvironment(base||newWeather(going));
-    // Rain and traffic wear gradually shift the faster line outward, independently of finishing ranks.
+    // Going and race count alone determine wear; display weather is never a physical input.
     const wet=['GY','Y','WF'].includes(going.id);
     const wear=Math.max(0,number-1)*(wet&&venue.surface==='turf'?.115:.035);
     return {...e,bias:Math.round(envClamp(e.bias+wear,-1,1)*100)/100};
@@ -1087,7 +1087,7 @@ const HKData = (() => {
     };
     const specs = tpl.isRandom ? buildRandomMeetingSpecs(tpl.randomType) : tpl.races;
     const weather=newWeather(sharedGoings.turf);
-    if(weather.weather==='rain')sharedGoings.dirt=GOINGS.dirt.find(g=>g.id==='WF');
+    // Weather is descriptive only; never overwrite the independently selected going.
     const meetingContext={usedOverseasNames:new Set(),usedLocalIds:new Set(),weather,surfaceRaceCounts:{}};
     const races = specs.map((spec, idx) => {
       const surface=VENUES.find(v=>v.id===spec.venueId)?.surface||'turf';

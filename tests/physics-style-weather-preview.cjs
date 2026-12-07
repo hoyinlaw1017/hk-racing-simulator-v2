@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-function run(data,engine){
+function run(data,engine,environmentOnly=false){
  const {HKData,HKRaceEngine,HKPhysicsCore:C}=new Function('HKSound',data+'\n'+engine+'\nreturn {HKData,HKRaceEngine,HKPhysicsCore};')(new Proxy({},{get:()=>()=>{}}));
  const check=(v,m)=>{if(!v)throw Error(m)},start=Date.now();
  const race={raceNumber:1,distance:1200,venue:HKData.VENUES[0],going:HKData.GOINGS.turf[1],environment:{weather:'clear',temperature:22,wind:0,bias:0},prize:1e6};
@@ -16,7 +16,10 @@ function run(data,engine){
  check(w.maxSpeed<dry.maxSpeed&&w.maxStamina<dry.maxStamina,'wet going');check(bad.maxSpeed<good.maxSpeed&&bad.stamEff>good.stamEff,'individual surface and going fit');check(wrong.stamEff>dry.stamEff,'distance mismatch');
  const courseBad=runner('midfield',{courseFit:.98}),courseGood=runner('midfield',{courseFit:1.02});check(courseBad.maxSpeed<courseGood.maxSpeed&&courseBad.stamEff>courseGood.stamEff,'course aptitude');
  const windy=runner('midfield',{}, {...race,environment:{weather:'cloudy',temperature:32,wind:5,bias:1}});
- check(C.conditions(windy,safe,1).cost>C.conditions(dry,safe,1).cost,'heat and headwind');check(C.target(windy,.52,0,safe,1)<C.target(windy,.52,0,safe,-1),'wind direction');check(C.laneFactors(windy,6).speed>C.laneFactors(windy,.2).speed&&C.laneFactors(windy,6).cost<C.laneFactors(windy,.2).cost,'outer lane bias');
+ const displayOnly=runner('midfield',{}, {...race,environment:{weather:'rain',temperature:38,wind:8,bias:0}});
+ check(JSON.stringify(dry)===JSON.stringify(displayOnly),'weather metadata not in physical profile');
+ check(C.target(dry,.52)===C.target(displayOnly,.52),'weather does not change target');
+check(C.laneFactors(windy,6).speed>C.laneFactors(windy,.2).speed&&C.laneFactors(windy,6).cost<C.laneFactors(windy,.2).cost,'outer lane bias');
  const inner=runner('midfield',{}, {...race,environment:{weather:'clear',temperature:22,wind:0,bias:-1}});check(C.laneFactors(inner,.2).speed>C.laneFactors(inner,6).speed,'inner lane bias');
  check(HKData.raceConditions({weather:'rain',temperature:22,wind:0,bias:-.4},wet.going,race.venue,8).bias>HKData.raceConditions({weather:'rain',temperature:22,wind:0,bias:-.4},wet.going,race.venue,1).bias,'progressive wear');
  const depleted=runner('closer');depleted.stamina=2;check(C.whip(depleted,'perfect',true)&&depleted.stamina<1,'no mandatory reserve');
@@ -27,7 +30,7 @@ function run(data,engine){
  closer:p=>p<.30?.36:p<.72?.52:1
  };
  const matrix={};let count=0;
- for(const id of styles){matrix[id]={};for(const tactic of styles){
+ if(!environmentOnly)for(const id of styles){matrix[id]={};for(const tactic of styles){
    const r=runner(id);r.speed=C.gateSpeed(r,'perfect');
    let t=0,whips=0,early=0,at200=0,emptyAt=null;const dt=1/60;
    for(let step=0;r.x<1200&&step<24000;step++){
@@ -47,21 +50,29 @@ function run(data,engine){
    matrix[id][tactic]={time:+t.toFixed(3),reserve:+r.stamina.toFixed(2),early:+early.toFixed(2),at200:+at200.toFixed(2),emptyAt:emptyAt===null?null:+emptyAt.toFixed(1),whips};count++;
  }}
  // Directional test: same closer loses early energy when forced to lead, and cannot match its own conserved kick.
- check(matrix.closer.front.early<matrix.closer.closer.early,'wrong closer early energy');
+ if(!environmentOnly)check(matrix.closer.front.early<matrix.closer.closer.early,'wrong closer early energy');
  // Integrate real engine with four styles and compare full AI across mode/difficulty labels.
  const field={...race,horses:styles.map((s,i)=>horse(s,i+1))};
  function fieldRun(mode,difficulty,scenario=field){
    let result;const e=new HKRaceEngine.RaceEngine(scenario,{mode,difficulty,seed:42,onFinish:o=>result=o});e._updateCommentaryAndEvents=()=>{};
    for(let step=0;step<24000&&e.phase!=='finished';step++){if(step%120===0)check(Date.now()-start<15000,'time budget');e._stepFixed(1/60);}
    check(result&&e.runners.every(r=>Number.isFinite(r.finishTime)&&r.stamina>=0&&r.stamina<=r.maxStamina),'field finish');count++;
-   return result.results.map(r=>[r.horse.number,r.finishTime,r.lengthsBehind]);
+   return {results:result.results.map(r=>[r.horse.number,r.finishTime,r.lengthsBehind]),frames:result.replayData.frames};
  }
- const a=fieldRun('betting','standard'),b=fieldRun('jockey','assisted');check(JSON.stringify(a)===JSON.stringify(b),'AI mode parity');
- const wetField=fieldRun('betting','standard',{...field,going:wet.going,environment:{weather:'rain',temperature:24,wind:3,bias:.65}});
- const innerField=fieldRun('betting','standard',{...field,environment:{weather:'clear',temperature:32,wind:4,bias:-.85}});
- check(JSON.stringify(a)!==JSON.stringify(wetField)&&JSON.stringify(a)!==JSON.stringify(innerField),'actual weather trajectory differences');
+ const a=fieldRun('betting','standard'),b=fieldRun('jockey','assisted');check(JSON.stringify(a.results)===JSON.stringify(b.results),'AI mode parity');
+ const wetField=fieldRun('betting','standard',{...field,going:wet.going});
+ const innerField=fieldRun('betting','standard',{...field,environment:{...field.environment,bias:-.85}});
+ check(JSON.stringify(a.results)!==JSON.stringify(wetField.results)&&JSON.stringify(a.results)!==JSON.stringify(innerField.results),'going and lane bias each change results');
+ let weatherField=null;
+ if(environmentOnly){
+   weatherField=fieldRun('betting','standard',{...field,environment:{weather:'rain',temperature:38,wind:8,bias:0}});
+   check(JSON.stringify(a)===JSON.stringify(weatherField),'same going/bias/seed: every replay frame and result identical despite weather metadata');
+ }
+ const wearA=HKData.raceConditions({weather:'rain',temperature:38,wind:8,bias:-.4},wet.going,race.venue,8);
+ const wearB=HKData.raceConditions({weather:'clear',temperature:10,wind:-8,bias:-.4},wet.going,race.venue,8);
+ check(wearA.bias===wearB.bias,'weather metadata does not affect wear');
  const day=HKData.generateRaceMeeting('hkir',1);check(day.races.every(r=>r.environment&&Number.isFinite(r.environment.bias)),'meeting environment');check(new Set(day.races.map(r=>r.environment.weather)).size===1,'same day weather');check(count<=20,'count');
- return {count,matrix,field:a,wetField,innerField,environment:{wetSpeed:w.maxSpeed,drySpeed:dry.maxSpeed,badCost:bad.stamEff,goodCost:good.stamEff,distanceCost:wrong.stamEff,outerSpeed:C.laneFactors(windy,6).speed,innerSpeed:C.laneFactors(windy,.2).speed},tacticalBest:Object.fromEntries(styles.map(s=>[s,[...styles].sort((a,b)=>matrix[s][a].time-matrix[s][b].time)[0]]))};
+ return {count,matrix,field:a.results,wetField:wetField.results,innerField:innerField.results,weatherField:weatherField?.results??null,weatherIdentical:weatherField!==null,environment:{wetSpeed:w.maxSpeed,drySpeed:dry.maxSpeed,badCost:bad.stamEff,goodCost:good.stamEff,distanceCost:wrong.stamEff,outerSpeed:C.laneFactors(windy,6).speed,innerSpeed:C.laneFactors(windy,.2).speed},tacticalBest:environmentOnly?null:Object.fromEntries(styles.map(s=>[s,[...styles].sort((a,b)=>matrix[s][a].time-matrix[s][b].time)[0]]))};
 }
 if(typeof module!=='undefined')module.exports={run};
-if(typeof require!=='undefined'&&require.main===module){const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');console.log(JSON.stringify(run(read('js/data.js'),read('js/engine.js')),null,2));}
+if(typeof require!=='undefined'&&require.main===module){const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');console.log(JSON.stringify(run(read('js/data.js'),read('js/engine.js'),process.argv.includes('--environment-only')),null,2));}
