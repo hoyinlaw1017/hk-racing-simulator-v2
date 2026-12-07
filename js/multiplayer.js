@@ -7,8 +7,8 @@
 
 const HKMultiplayer = (() => {
   const MAX_PLAYERS = 4;
-  const TOPIC_ROOT = 'hkracing26/v3-physics-preview2'; // isolated from incompatible legacy versions
-  const PHYSICS_REVISION = '3.0.0-physics-preview2';
+  const TOPIC_ROOT = 'hkracing26/v3-physics-preview2b'; // isolated from incompatible legacy versions
+  const PHYSICS_REVISION = '3.0.0-physics-preview2b';
   const RACE_GRACE_MS = 120000, IDLE_GRACE_MS = 600000;
   const HOST_WARN_MS = 12000, SNAP_BUFFER_SEC = 0.16, MAX_PREDICT_SEC = 0.10;
   const SNAP_BUFFER_SIZE = 24;

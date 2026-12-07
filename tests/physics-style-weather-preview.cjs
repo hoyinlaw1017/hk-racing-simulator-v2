@@ -14,6 +14,7 @@ function run(data,engine){
  const wet={...race,going:HKData.GOINGS.turf[3],environment:{weather:'rain',temperature:22,wind:0,bias:0}};
  const dry=runner('midfield'),w=runner('midfield',{},wet),bad=runner('midfield',{surfaceFit:.975,goingFit:.988},wet),good=runner('midfield',{surfaceFit:1.02,goingFit:1.012},wet),wrong=runner('midfield',{preferredDistance:'stay'});
  check(w.maxSpeed<dry.maxSpeed&&w.maxStamina<dry.maxStamina,'wet going');check(bad.maxSpeed<good.maxSpeed&&bad.stamEff>good.stamEff,'individual surface and going fit');check(wrong.stamEff>dry.stamEff,'distance mismatch');
+ const courseBad=runner('midfield',{courseFit:.98}),courseGood=runner('midfield',{courseFit:1.02});check(courseBad.maxSpeed<courseGood.maxSpeed&&courseBad.stamEff>courseGood.stamEff,'course aptitude');
  const windy=runner('midfield',{}, {...race,environment:{weather:'cloudy',temperature:32,wind:5,bias:1}});
  check(C.conditions(windy,safe,1).cost>C.conditions(dry,safe,1).cost,'heat and headwind');check(C.target(windy,.52,0,safe,1)<C.target(windy,.52,0,safe,-1),'wind direction');check(C.laneFactors(windy,6).speed>C.laneFactors(windy,.2).speed&&C.laneFactors(windy,6).cost<C.laneFactors(windy,.2).cost,'outer lane bias');
  const inner=runner('midfield',{}, {...race,environment:{weather:'clear',temperature:22,wind:0,bias:-1}});check(C.laneFactors(inner,.2).speed>C.laneFactors(inner,6).speed,'inner lane bias');
@@ -49,15 +50,18 @@ function run(data,engine){
  check(matrix.closer.front.early<matrix.closer.closer.early,'wrong closer early energy');
  // Integrate real engine with four styles and compare full AI across mode/difficulty labels.
  const field={...race,horses:styles.map((s,i)=>horse(s,i+1))};
- function fieldRun(mode,difficulty){
-   let result;const e=new HKRaceEngine.RaceEngine(field,{mode,difficulty,seed:42,onFinish:o=>result=o});e._updateCommentaryAndEvents=()=>{};
+ function fieldRun(mode,difficulty,scenario=field){
+   let result;const e=new HKRaceEngine.RaceEngine(scenario,{mode,difficulty,seed:42,onFinish:o=>result=o});e._updateCommentaryAndEvents=()=>{};
    for(let step=0;step<24000&&e.phase!=='finished';step++){if(step%120===0)check(Date.now()-start<15000,'time budget');e._stepFixed(1/60);}
    check(result&&e.runners.every(r=>Number.isFinite(r.finishTime)&&r.stamina>=0&&r.stamina<=r.maxStamina),'field finish');count++;
    return result.results.map(r=>[r.horse.number,r.finishTime,r.lengthsBehind]);
  }
  const a=fieldRun('betting','standard'),b=fieldRun('jockey','assisted');check(JSON.stringify(a)===JSON.stringify(b),'AI mode parity');
+ const wetField=fieldRun('betting','standard',{...field,going:wet.going,environment:{weather:'rain',temperature:24,wind:3,bias:.65}});
+ const innerField=fieldRun('betting','standard',{...field,environment:{weather:'clear',temperature:32,wind:4,bias:-.85}});
+ check(JSON.stringify(a)!==JSON.stringify(wetField)&&JSON.stringify(a)!==JSON.stringify(innerField),'actual weather trajectory differences');
  const day=HKData.generateRaceMeeting('hkir',1);check(day.races.every(r=>r.environment&&Number.isFinite(r.environment.bias)),'meeting environment');check(new Set(day.races.map(r=>r.environment.weather)).size===1,'same day weather');check(count<=20,'count');
- return {count,matrix,field:a,environment:{wetSpeed:w.maxSpeed,drySpeed:dry.maxSpeed,badCost:bad.stamEff,goodCost:good.stamEff,distanceCost:wrong.stamEff,outerSpeed:C.laneFactors(windy,6).speed,innerSpeed:C.laneFactors(windy,.2).speed},tacticalBest:Object.fromEntries(styles.map(s=>[s,[...styles].sort((a,b)=>matrix[s][a].time-matrix[s][b].time)[0]]))};
+ return {count,matrix,field:a,wetField,innerField,environment:{wetSpeed:w.maxSpeed,drySpeed:dry.maxSpeed,badCost:bad.stamEff,goodCost:good.stamEff,distanceCost:wrong.stamEff,outerSpeed:C.laneFactors(windy,6).speed,innerSpeed:C.laneFactors(windy,.2).speed},tacticalBest:Object.fromEntries(styles.map(s=>[s,[...styles].sort((a,b)=>matrix[s][a].time-matrix[s][b].time)[0]]))};
 }
 if(typeof module!=='undefined')module.exports={run};
 if(typeof require!=='undefined'&&require.main===module){const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');console.log(JSON.stringify(run(read('js/data.js'),read('js/engine.js')),null,2));}

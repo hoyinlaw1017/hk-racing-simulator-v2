@@ -5,17 +5,17 @@ const HKPhysicsCore = (() => {
   const LIMIT=19.7, BODY=1.70, CLEAR=.32, WIDTH=1, MIN_LANE=.15, MAX_LANE=6.15;
   const PACE=Object.freeze({hold:.36,cruise:.52,push:1});
   const STYLES=Object.freeze({
-    front:Object.freeze({gate:1.13,cruise:1.028,highCost:.87,pushGain:.80,burst:.72,burstEff:.90}),
-    stalker:Object.freeze({gate:1.06,cruise:1.013,highCost:.95,pushGain:.94,burst:.92,burstEff:.98}),
-    midfield:Object.freeze({gate:.97,cruise:.995,highCost:1.04,pushGain:1.05,burst:1.12,burstEff:1.06}),
-    closer:Object.freeze({gate:.91,cruise:.980,highCost:1.18,pushGain:1.12,burst:1.36,burstEff:1.14})
+    front:Object.freeze({gate:1.13,cruise:1.017,highCost:.70,pushGain:.96,burst:.63,burstEff:.90}),
+    stalker:Object.freeze({gate:1.06,cruise:1.007,highCost:.86,pushGain:1.03,burst:.95,burstEff:.98}),
+    midfield:Object.freeze({gate:.97,cruise:1.000,highCost:1.00,pushGain:1.15,burst:1.22,burstEff:1.06}),
+    closer:Object.freeze({gate:.91,cruise:.990,highCost:1.18,pushGain:1.25,burst:1.52,burstEff:1.14})
   });
   const traits=r=>STYLES[r.horse?.style?.id]||STYLES.midfield;
   function profile(h,going,form,race={}){
     const p=h.paddock||{},s=STYLES[h.style?.id]||STYLES.midfield;
     // Surface fit already contains the local surface preference. Overseas fit is separate.
     const surface=h.isOverseas&&h.preferredSurface? (h.preferredSurface===race.venue?.surface?1.011:.978):n(h.surfaceFit);
-    const fit=clamp(surface*n(h.goingFit)*(h.isOverseas?n(h.overseasFit):1),.86,1.10);
+    const fit=clamp(surface*n(h.goingFit)*HKData.courseFit(h,race.venue)*(h.isOverseas?n(h.overseasFit):1),.86,1.10);
     const speed=16.45+.025*(h.stats.speed-75)+.008*(h.jockey.skill-90)-.020*(h.weight-122);
     const speedFactor=clamp(n(going.speedMod)*n(p.speedMult)*(1+.65*(fit-1))*form,.88,1.13);
     // Going affects common capacity once; individual adaptation and distance affect demand, not another capacity multiplier.
@@ -95,7 +95,7 @@ const HKPhysicsCore = (() => {
     for(const off of [0,-.42,.42,-.84,.84,-1.26,1.26,-1.68,1.68]){
       const lane=clamp(r.lane+off,MIN_LANE,MAX_LANE);
       if(!laneSafe(r,lane,snap,runners))continue;
-      let score=-Math.abs(lane-r.lane)*1.7-(bend?lane*.45:0)+90*(laneFactors(r,lane).speed-laneFactors(r).speed);
+      let score=-Math.abs(lane-r.lane)*1.7-(bend?lane*.45:0)+360*(laneFactors(r,lane).speed-laneFactors(r).speed);
       for(const other of runners){
         if(other===r||other.vehicle!=='horse')continue;
         const o=snap.get(other);if(o.finished||Math.abs(o.lane-lane)>=CLEAR+.10)continue;
@@ -1290,7 +1290,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '3.0.0-physics-preview2',
+          physicsRevision: '3.0.0-physics-preview2b',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,

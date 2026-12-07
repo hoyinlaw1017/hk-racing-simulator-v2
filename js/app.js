@@ -1523,6 +1523,7 @@
       fitBadgesHtml = `
         <span class="insp-badge">${surfaceText}</span>
         ${goingText ? `<span class="insp-badge">${goingText}</span>` : ''}
+        <span class="insp-badge">${HKData.courseFit(h,state.race.venue)>=1.008?'擅跑此馬場':HKData.courseFit(h,state.race.venue)<=.992?'此馬場適性較弱':'此馬場適性普通'}</span>
       `;
     }
 
