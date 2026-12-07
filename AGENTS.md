@@ -29,3 +29,5 @@
 - V2.6.3: hold is 99% of cruise target, same energy cost. Wheel whip .40s real cooldown and nonstacking refresh; normal whip unchanged. AI preserves stable lines and does not evade trailing horses simply for following. No changes to horse traits, collision or player energy protection. Follow bounded tests; V3 unchanged.
 
 - V2.7: shared core with style-specific pace, energy, acceleration work, burst envelope and fatigue; no race-stage/rank speed buff or controller-specific physics. Validate tactical matrix and player regression; respect test budgets. V3 unchanged.
+
+- V2.7 revised acceptance (2026-12-07): running style is a physical tendency, not a prescribed tactic. Do not require a particular strategy to win even for its namesake style; do not target equal win rates. Verify viable alternatives across pace, traffic, surface and distance, and preserve player freedom. Single-horse matrix is diagnostic only. Assess comparative trade-offs and field-wide margins/fatigue; no rank or stage-based physical bonus. Scripted scenarios are diagnostics, not live AI behavior or proof of balance. V3 untouched.
