@@ -5,10 +5,10 @@ const HKPhysicsCore = (() => {
   const LIMIT=19.7, BODY=1.70, CLEAR=.32, WIDTH=1, MIN_LANE=.15, MAX_LANE=6.15;
   const PACE=Object.freeze({hold:.36,cruise:.52,push:1});
   const STYLES=Object.freeze({
-    front:Object.freeze({gate:1.13,cruise:1.017,highCost:.70,pushGain:.96,burst:.63,burstEff:.90}),
-    stalker:Object.freeze({gate:1.06,cruise:1.007,highCost:.86,pushGain:1.03,burst:.95,burstEff:.98}),
-    midfield:Object.freeze({gate:.97,cruise:1.000,highCost:1.00,pushGain:1.15,burst:1.22,burstEff:1.06}),
-    closer:Object.freeze({gate:.91,cruise:.990,highCost:1.18,pushGain:1.25,burst:1.52,burstEff:1.14})
+    front:Object.freeze({gate:1.13,cruise:1.012,highCost:.80,pushGain:.79,burst:.60,burstEff:.94,burstDuration:.92}),
+    stalker:Object.freeze({gate:1.06,cruise:1.004,highCost:.90,pushGain:.88,burst:.96,burstEff:1.04,burstDuration:1}),
+    midfield:Object.freeze({gate:.97,cruise:.998,highCost:.98,pushGain:.96,burst:1.40,burstEff:1.22,burstDuration:1.10}),
+    closer:Object.freeze({gate:.91,cruise:.995,highCost:1.08,pushGain:1.04,burst:1.95,burstEff:1.42,burstDuration:1.20})
   });
   const traits=r=>STYLES[r.horse?.style?.id]||STYLES.midfield;
   function profile(h,going,form,race={}){
@@ -16,12 +16,12 @@ const HKPhysicsCore = (() => {
     // Surface fit already contains the local surface preference. Overseas fit is separate.
     const surface=h.isOverseas&&h.preferredSurface? (h.preferredSurface===race.venue?.surface?1.011:.978):n(h.surfaceFit);
     const fit=clamp(surface*n(h.goingFit)*HKData.courseFit(h,race.venue)*(h.isOverseas?n(h.overseasFit):1),.86,1.10);
-    const speed=16.45+.025*(h.stats.speed-75)+.008*(h.jockey.skill-90)-.020*(h.weight-122);
-    const speedFactor=clamp(n(going.speedMod)*n(p.speedMult)*(1+.65*(fit-1))*form,.88,1.13);
+    const speed=16.45+0.012*(h.stats.speed-75)+.005*(h.jockey.skill-90)-.013*(h.weight-122);
+    const speedFactor=clamp(n(going.speedMod)*(1+.60*(n(p.speedMult)-1))*(1+.40*(fit-1))*(1+.60*(form-1)),.88,1.13);
     // Going affects common capacity once; individual adaptation and distance affect demand, not another capacity multiplier.
-    const condition=clamp(n(going.staminaMod)*n(p.stamMult)*(h.isOverseas?1+.50*(n(h.overseasStamMult)-1):1),.82,1.18);
+    const condition=clamp(n(going.staminaMod)*(1+.75*(n(p.stamMult)-1))*(h.isOverseas?1+.40*(n(h.overseasStamMult)-1):1),.82,1.18);
     const stamEff=clamp(1+.95*(1-fit),.90,1.15)*HKData.distanceFit(h,race.distance||1200);
-    return {maxSpeed:clamp(speed*speedFactor*s.cruise,13,18.4),maxStamina:clamp((100+.75*(h.stats.stamina-75))*condition*(1-.002*(h.weight-122)),65,145),stamEff,energyStress:clamp(1-condition,0,.18),accelPower:clamp((.85+.016*(h.stats.accel-60))*(1+.5*(fit-1)),.50,1.60),environment:{bias:HKData.raceEnvironment(race.environment).bias}};
+    return {maxSpeed:clamp(speed*speedFactor*s.cruise,13,18.4),maxStamina:clamp((100+.65*(h.stats.stamina-75))*condition*(1-.002*(h.weight-122)),65,145),stamEff,energyStress:clamp(1-condition,0,.18),accelPower:clamp((.85+.016*(h.stats.accel-60))*(1+.5*(fit-1)),.50,1.60),environment:{bias:HKData.raceEnvironment(race.environment).bias}};
   }
   function manual(input){return input.hold?PACE.hold:input.urge?PACE.push:PACE.cruise;}
   function gateSpeed(r,quality){
@@ -31,7 +31,7 @@ const HKPhysicsCore = (() => {
   }
   function ratio(r,u){
     const x=clamp(u,0,1);
-    return x<=PACE.cruise?1.013+.17*(x-PACE.cruise):1.013+.17*(x-PACE.cruise)*traits(r).pushGain;
+    return x<=PACE.cruise?1.013+.17*(x-PACE.cruise):1.013+.17*(x-PACE.cruise)*traits(r).pushGain*(1+.004*(r.horse.stats.speed-75));
   }
   function cost(r,u){
     const x=clamp(u,0,1),high=Math.max(0,(x-PACE.cruise)/(1-PACE.cruise));
@@ -136,54 +136,62 @@ const HKPhysicsCore = (() => {
   function tactic(r){return TACTICS[r.horse.style.id]||TACTICS.midfield;}
   function packContext(r,snap,runners){
     const self=snap.get(r);let lead=self.x,aheadGap=Infinity,behindGap=Infinity,aheadSpeed=0,coverGap=Infinity,coverSpeed=0;
+    const front=[];
     for(const other of runners){
-      if(other===r||other.vehicle!=='horse')continue;
+      if(other.vehicle!=='horse')continue;
       const o=snap.get(other);if(o.finished)continue;
-      const dx=o.x-self.x;
-      lead=Math.max(lead,o.x);
+      front.push(o);
+      if(other===r)continue;
+      const dx=o.x-self.x;lead=Math.max(lead,o.x);
       if(dx>0&&dx<aheadGap){aheadGap=dx;aheadSpeed=o.speed;}
       if(dx<0)behindGap=Math.min(behindGap,-dx);
       if(dx>BODY&&Math.abs(o.lane-self.lane)<.65&&dx<coverGap){coverGap=dx;coverSpeed=o.speed;}
     }
-    return {leadGap:lead-self.x,aheadGap,aheadSpeed,behindGap,coverGap,coverSpeed};
+    front.sort((a,b)=>b.x-a.x);
+    const ref=front[Math.min(2,front.length-1)]||self;
+    return {leadGap:lead-self.x,groupGap:Math.max(0,ref.x-self.x),groupSpeed:ref.speed,aheadGap,aheadSpeed,behindGap,coverGap,coverSpeed};
   }
-  // Forecast energy per metre from the actual physical cost and target speed.
-  // Reserve is an AI decision, never a constraint on player input or the physical core.
   function aiCost(r,u,dist,metres,draft=1){
-    const pace= Math.max(.85,ratio(r,u));
-    return cost(r,u)*100/Math.max(1,dist)*metres*r.stamEff*laneFactors(r).cost*draft/pace*1.025;
+    const pace=Math.max(.85,ratio(r,u));
+    return cost(r,u)*100/Math.max(1,dist)*metres*r.stamEff*laneFactors(r).cost*draft/pace*1.02;
+  }
+  // A rider may trade some late reserve for a reachable position. No changes to the horse's physical limits.
+  function aiReserve(r,remaining,dist){
+    return r.maxStamina*(.075+.045*clamp(remaining/(dist*.35),0,1));
+  }
+  function aiAttack(r,dist,pack){
+    const t=tactic(r),remaining=dist-r.x,p=r.x/dist;
+    if(p>=1-t.kick)return true;
+    if(p<.54||!pack)return false;
+    const gap=Math.max(0,pack.groupGap-t.settleGap*.4);
+    const gain=Math.max(.3,target(r,PACE.push,.045)-Math.max(1,pack.groupSpeed||r.speed));
+    return gap/gain>Math.max(0,(remaining-dist*t.kick)/Math.max(12,r.speed))&&gap>8;
   }
   function aiPace(r,dist,traffic,pack={}){
     const t=tactic(r),remaining=Math.max(0,dist-r.x),p=r.x/dist;
-    const cover=t.cover&&traffic.drafting;
-    const draft=cover?.82:1;
-    const reserve=r.maxStamina*0.15;
+    const attack=aiAttack(r,dist,pack),draft=t.cover&&traffic.drafting&&!attack?.80:1;
+    const reserve=aiReserve(r,remaining,dist);
+    const cruiseCost=aiCost(r,PACE.cruise,dist,remaining,draft);
+    const holdCost=aiCost(r,PACE.hold,dist,remaining,draft);
     const kickLen=Math.min(remaining,dist*t.kick);
-    const attack=p>=1-t.kick;
-    const cruiseCost=aiCost(r,PACE.cruise,dist,remaining,attack?1:draft);
-    const pushCost=aiCost(r,PACE.push,dist,remaining,1);
-    const kickPremium=aiCost(r,PACE.push,dist,kickLen,1)-aiCost(r,PACE.cruise,dist,kickLen,1);
-    const pulse=Math.min(remaining,Math.max(8,r.speed)*1.05);
-    const pulseExtra=aiCost(r,PACE.push,dist,pulse,1)-aiCost(r,PACE.cruise,dist,pulse,1);
-    const whipFund=attack?Math.min(3,remaining/90):4;
+    const premium=aiCost(r,PACE.push,dist,kickLen)-aiCost(r,PACE.cruise,dist,kickLen);
+    const pulse=Math.min(remaining,Math.max(8,r.speed)*.95);
+    const pulseExtra=aiCost(r,PACE.push,dist,pulse)-aiCost(r,PACE.cruise,dist,pulse);
+    const detached=pack.groupGap>t.settleGap*.55+4||pack.aheadGap>10&&pack.aheadGap<Infinity;
+    const whipFund=Math.min(5,remaining/70)*(t.cover?1:.55);
     if(attack){
-      if(r.stamina>=reserve+pushCost+whipFund||r.stamina>=reserve+cruiseCost+pulseExtra+whipFund+1)return PACE.push;
-      return r.stamina>=reserve+cruiseCost*.90?PACE.cruise:PACE.hold;
+      // Preserve enough energy to keep moving; prefer speed now if the remaining gap warrants it.
+      if(r.stamina>reserve+cruiseCost+pulseExtra+whipFund)return PACE.push;
+      if(r.stamina>reserve+holdCost+pulseExtra+whipFund&&detached&&remaining>100)return PACE.push;
+      return r.stamina>reserve+holdCost+.5?PACE.cruise:PACE.hold;
     }
-    const future=reserve+cruiseCost+kickPremium*0.55+whipFund;
-    const canPush=r.stamina>future+pulseExtra;
-    const wantFollow=t.cover&&pack.coverGap>BODY+1&&pack.coverGap<10&&pack.coverSpeed>=target(r,PACE.hold)-.3;
-    if(p<t.opening&&canPush&&!traffic.boxed)return PACE.push;
-    // Follow the nearest group, not the head at a distance proportional to race length.
-    const tooFar=pack.leadGap>t.settleGap+8&&pack.aheadGap>9;
-    const lostContact=pack.aheadGap>13&&pack.aheadGap<Infinity;
-    if((tooFar||lostContact)&&canPush&&!traffic.boxed)return PACE.push;
-    if(!t.cover&&pack.leadGap>4&&canPush&&!traffic.boxed)return PACE.push;
-    // Clear leader may ease instead of opening an unnecessarily large lead.
-    if(!t.cover&&pack.leadGap<1&&pack.behindGap>7)return PACE.hold;
-    if(t.cover&&pack.leadGap<t.settleGap-2&&pack.behindGap>3&&p>.07)return PACE.hold;
-    if(wantFollow&&pack.coverGap<6&&pack.coverSpeed<target(r,PACE.cruise)-.20)return PACE.hold;
-    if(r.stamina<reserve+cruiseCost+kickPremium*.25)return PACE.hold;
+    const contactBudget=reserve+holdCost+pulseExtra+premium*.28+whipFund;
+    const normalBudget=reserve+cruiseCost+pulseExtra+premium*.40+whipFund;
+    if(!traffic.boxed&&((detached&&r.stamina>contactBudget)||((p<t.opening||!t.cover&&pack.leadGap>3)&&r.stamina>normalBudget)))return PACE.push;
+    if(pack.leadGap<1&&pack.behindGap>5&&p>t.opening)return PACE.hold;
+    if(t.cover&&pack.leadGap<t.settleGap*.6&&pack.behindGap>3&&p>.08)return PACE.hold;
+    if(t.cover&&pack.coverGap>BODY+1&&pack.coverGap<6&&pack.coverSpeed<target(r,PACE.cruise)-.25&&!detached)return PACE.hold;
+    if(!detached&&r.stamina<reserve+cruiseCost+premium*.18)return PACE.hold;
     return PACE.cruise;
   }
   function whipSpec(grade,wheel){
@@ -193,13 +201,14 @@ const HKPhysicsCore = (() => {
     return {cost:3.6,power:1.025,duration:.55,cooldown:.55};
   }
   function whip(r,grade,wheel){
-    const spec=whipSpec(grade,wheel);
-    const actualCost=spec.cost/traits(r).burstEff;
+    const base=whipSpec(grade,wheel),s=traits(r);
+    const spec={...base,duration:base.duration*s.burstDuration};
+    const actualCost=spec.cost/s.burstEff;
     if(r.whipBoostTimer>.08||r.stamina<actualCost)return null;
     r.stamina-=actualCost;r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipAnimTimer=wheel?.24:.35;
     return spec;
   }
-  return Object.freeze({PACE,STYLES,profile,manual,gateSpeed,target,cost,laneFactors,stride,traffic,laneSafe,planLane,travel,aiPace,aiCost,tactic,packContext,whip,whipSpec});
+  return Object.freeze({PACE,STYLES,profile,manual,gateSpeed,target,cost,laneFactors,stride,traffic,laneSafe,planLane,travel,aiPace,aiCost,aiReserve,aiAttack,tactic,packContext,whip,whipSpec});
 })();
 
 // ============================================================
@@ -1062,22 +1071,24 @@ const HKRaceEngine = (() => {
     // The rider policy never alters physical abilities. Both difficulty selections use the same AI.
     _updateAI(r,remaining,progress,inBend,dt,traffic,packInfo,before){
       const C=HKPhysicsCore,t=C.tactic(r),dist=this.race.distance;
-      const attack=remaining<=dist*t.kick;
-      const seekCover=t.cover&&!attack&&progress>=t.opening;
+      const pack=C.packContext(r,before,this.runners);
+      const attack=C.aiAttack(r,dist,pack);
+      const detached=pack.groupGap>t.settleGap*.55+7;
+      const seekCover=t.cover&&!attack&&!detached&&progress>=t.opening;
       r.aiPaceTimer-=dt;
       if(r.aiPaceTimer<=0){
-        r.aiEffort=C.aiPace(r,dist,traffic,C.packContext(r,before,this.runners));
+        r.aiEffort=C.aiPace(r,dist,traffic,pack);
         r.aiPaceTimer=.24+r.aiRng()*.12;
       }
       const effort=r.aiEffort;
       r.aiWhipTimer-=dt;
       const wheel=remaining<=200;
       // Only buy a boost if it produces real acceleration and the energy budget can support it.
-      const reserve=r.maxStamina*.15;
-      const projected=C.aiCost(r,effort,dist,remaining,1);
+      const reserve=C.aiReserve(r,remaining,dist);
+      const projected=C.aiCost(r,C.PACE.cruise,dist,remaining,1);
       const gradeCost=C.whipSpec('miss',wheel).cost/(C.STYLES[r.horse.style.id]||C.STYLES.midfield).burstEff;
       const useful=C.target(r,effort,.06)>C.target(r,effort)+.12;
-      if(attack&&effort===C.PACE.push&&useful&&!traffic.boxed&&r.aiWhipTimer<=0&&r.whipBoostTimer<=.08&&(wheel||r.aiWhipsUsed<12)&&r.stamina>reserve+projected+gradeCost){
+      if(attack&&effort!==C.PACE.hold&&useful&&!traffic.boxed&&r.aiWhipTimer<=0&&r.whipBoostTimer<=.08&&(wheel||r.aiWhipsUsed<12)&&r.stamina>reserve+projected+gradeCost){
         const roll=r.aiRng(),skill=clamp((r.horse.jockey.whipSkill-70)/50,.2,.65);
         const grade=wheel||roll<skill?'perfect':roll<.86?'good':'miss';
         const spec=C.whip(r,grade,wheel);
@@ -1346,7 +1357,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '3.0.1-ai-pack',
+          physicsRevision: '3.0.2-burst-pack',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,
