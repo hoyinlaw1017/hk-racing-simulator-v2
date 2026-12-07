@@ -31,7 +31,7 @@ const HKPhysicsCore = (() => {
   }
   function ratio(r,u){
     const x=clamp(u,0,1);
-    return x<=PACE.cruise?1.013+.17*(x-PACE.cruise):1.013+.17*(x-PACE.cruise)*traits(r).pushGain*(1+.004*(r.horse.stats.speed-75));
+    return x<=PACE.cruise?1.013+.0633125*(x-PACE.cruise):1.013+.17*(x-PACE.cruise)*traits(r).pushGain*(1+.004*(r.horse.stats.speed-75));
   }
   function cost(r,u){
     const x=clamp(u,0,1),high=Math.max(0,(x-PACE.cruise)/(1-PACE.cruise));
@@ -84,7 +84,7 @@ const HKPhysicsCore = (() => {
     return true;
   }
   // Rider policy only: seek usable cover during the settling phase, clear running when attacking.
-  function planLane(r,snap,runners,desired,bend,seekCover=false){
+  function planLane(r,snap,runners,desired,bend,seekCover=false,attack=false){
     const self=snap.get(r);let best=r.lane,bestScore=-Infinity;
     const offsets=[0,-.42,.42,-.84,.84,-1.26,1.26,-1.68,1.68];
     if(seekCover)for(const other of runners){
@@ -94,7 +94,9 @@ const HKPhysicsCore = (() => {
     for(const off of offsets){
       const lane=clamp(r.lane+off,MIN_LANE,MAX_LANE);
       if(!laneSafe(r,lane,snap,runners))continue;
-      let score=-Math.abs(lane-r.lane)*1.7-(bend?lane*.55:0)+250*(laneFactors(r,lane).speed-laneFactors(r).speed),cover=0;
+      let score=-Math.abs(lane-r.lane)*(attack?1.7:2.6)-(bend?lane*.55:0)+250*(laneFactors(r,lane).speed-laneFactors(r).speed),cover=0;
+      // A settling horse needs a real advantage before abandoning its current line.
+      if(!attack&&Math.abs(lane-r.lane)>.06)score-=2.1;
       for(const other of runners){
         if(other===r||other.vehicle!=='horse')continue;
         const o=snap.get(other);if(o.finished)continue;
@@ -104,7 +106,10 @@ const HKPhysicsCore = (() => {
           // Maintain safe clearance. A useful pacemaker is not an obstacle to be passed automatically.
           score-=seekCover?Math.max(0,3.5-projected)*2.6:Math.max(0,7-projected)*2+Math.max(0,16-projected)*.25;
           if(seekCover&&o.speed<desired-1.2)score-=Math.max(0,9-projected)*1.3;
-        }else if(gap<0&&gap>-8&&dl<CLEAR+.10)score-=Math.max(0,5+gap+(o.speed-self.speed)*.9);
+        }else if(gap<0&&gap>-8&&dl<CLEAR+.10&&Math.abs(lane-r.lane)>.06){
+          // Avoid cutting across a closing horse, not move away just because one follows us.
+          score-=Math.max(0,3+gap+(o.speed-self.speed)*.65);
+        }
         if(seekCover&&gap>BODY+1&&gap<22&&dl<.50&&o.speed>=desired-1.25){
           const projected=gap+(o.speed-desired)*.9;
           cover=Math.max(cover,8.5*Math.max(0,1-Math.abs(projected-6.5)/15));
@@ -157,7 +162,7 @@ const HKPhysicsCore = (() => {
   }
   // A rider may trade some late reserve for a reachable position. No changes to the horse's physical limits.
   function aiReserve(r,remaining,dist){
-    return r.maxStamina*(.075+.045*clamp(remaining/(dist*.35),0,1));
+    return r.maxStamina*(.12+.035*clamp(remaining/(dist*.35),0,1));
   }
   function aiAttack(r,dist,pack){
     const t=tactic(r),remaining=dist-r.x,p=r.x/dist;
@@ -195,7 +200,7 @@ const HKPhysicsCore = (() => {
     return PACE.cruise;
   }
   function whipSpec(grade,wheel){
-    if(wheel)return {cost:1.8,power:1.060,duration:.95,cooldown:.95};
+    if(wheel)return {cost:.80,power:1.060,duration:.55,cooldown:.40};
     if(grade==='perfect')return {cost:2.2,power:1.065,duration:1.35,cooldown:.55};
     if(grade==='good')return {cost:2.9,power:1.040,duration:.92,cooldown:.55};
     return {cost:3.6,power:1.025,duration:.55,cooldown:.55};
@@ -204,8 +209,10 @@ const HKPhysicsCore = (() => {
     const base=whipSpec(grade,wheel),s=traits(r);
     const spec={...base,duration:base.duration*s.burstDuration};
     const actualCost=spec.cost/s.burstEff;
-    if(r.whipBoostTimer>.08||r.stamina<actualCost)return null;
-    r.stamina-=actualCost;r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipAnimTimer=wheel?.24:.35;
+    if((!wheel&&r.whipBoostTimer>.08)||r.stamina<actualCost)return null;
+    r.stamina-=actualCost;
+    // Refresh a single boost, never add powers or durations. Preserve any stronger active boost until a normal expiry; a wheel tap replaces it with the wheel spec.
+    r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipAnimTimer=wheel?.24:.35;
     return spec;
   }
   return Object.freeze({PACE,STYLES,profile,manual,gateSpeed,target,cost,laneFactors,stride,traffic,laneSafe,planLane,travel,aiPace,aiCost,aiReserve,aiAttack,tactic,packContext,whip,whipSpec});
@@ -687,7 +694,7 @@ const HKRaceEngine = (() => {
         }
 
         // No future-energy protection. A legal tap consumes only its actual cost.
-        if(runner.whipBoostTimer>.08)return null;
+        if(!inWheelWhipZone&&runner.whipBoostTimer>.08)return null;
         if(!inWheelWhipZone&&ctrl.whipsUsed>=ctrl.maxWhips)return emitFeedback('whip',{type:'limit',text:'已達規例鞭數上限（最後200米可解鎖車輪鞭）！'});
         const rhythm=Math.abs(this.rhythmValue-.5);
         const grade=inWheelWhipZone||rhythm<=.135?'perfect':rhythm<=.25?'good':'miss';
@@ -1088,19 +1095,21 @@ const HKRaceEngine = (() => {
       const projected=C.aiCost(r,C.PACE.cruise,dist,remaining,1);
       const gradeCost=C.whipSpec('miss',wheel).cost/(C.STYLES[r.horse.style.id]||C.STYLES.midfield).burstEff;
       const useful=C.target(r,effort,.06)>C.target(r,effort)+.12;
-      if(attack&&effort!==C.PACE.hold&&useful&&!traffic.boxed&&r.aiWhipTimer<=0&&r.whipBoostTimer<=.08&&(wheel||r.aiWhipsUsed<12)&&r.stamina>reserve+projected+gradeCost){
+      if(attack&&effort!==C.PACE.hold&&useful&&!traffic.boxed&&r.aiWhipTimer<=0&&r.whipBoostTimer<=(wheel?.16:.08)&&(wheel||r.aiWhipsUsed<12)&&r.stamina>reserve+projected+gradeCost){
         const roll=r.aiRng(),skill=clamp((r.horse.jockey.whipSkill-70)/50,.2,.65);
         const grade=wheel||roll<skill?'perfect':roll<.86?'good':'miss';
         const spec=C.whip(r,grade,wheel);
-        if(spec){if(!wheel)r.aiWhipsUsed++;r.aiWhipTimer=spec.cooldown+.12+r.aiRng()*.20;}
+        if(spec){if(!wheel)r.aiWhipsUsed++;r.aiWhipTimer=spec.cooldown+(wheel?.02:.12)+r.aiRng()*(wheel?.08:.20);}
       }
       r.aiLaneTimer-=dt;
       if(r.aiLaneTimer<=0){
         const desired=C.target(r,effort);
-        r.aiLaneTimer=.30+r.aiRng()*.32;
+        r.aiLaneTimer=attack?.30+r.aiRng()*.32:.80+r.aiRng()*.35;
         const anticipate=traffic.aheadGap<22&&traffic.aheadSpeed<desired-.12;
-        if(seekCover||traffic.boxed||anticipate||inBend||Math.abs(r.environment?.bias||0)>.35){
-          r.targetLane=C.planLane(r,before,this.runners,desired,inBend,seekCover);
+        if(traffic.boxed||anticipate&&(!seekCover||effort===C.PACE.push)||Math.abs(r.targetLane-r.lane)<.12&&(seekCover||inBend||Math.abs(r.environment?.bias||0)>.35)){
+          const candidate=C.planLane(r,before,this.runners,desired,inBend,seekCover,attack);
+          // Keep following a useful pacemaker unless genuinely trying to pass or boxed.
+          if(attack||!seekCover||!traffic.drafting||traffic.boxed||effort===C.PACE.push)r.targetLane=candidate;
         }
       }
       r.lane+=clamp(r.targetLane-r.lane,-2.65*dt,2.65*dt);
@@ -1357,7 +1366,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '3.0.2-burst-pack',
+          physicsRevision: '3.0.3-riding',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,

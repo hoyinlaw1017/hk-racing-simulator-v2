@@ -2294,10 +2294,10 @@
         }
       } else if (inWheelWhip) {
         $('pad-whip-label').textContent = '🔥 末段催策！';
-        if (whipHint) whipHint.textContent = p.stamina < HKPhysicsCore.whipSpec('perfect',true).cost/(HKPhysicsCore.STYLES[p.horse.style.id]||HKPhysicsCore.STYLES.midfield).burstEff ? '體力不足以催策！' : p.whipBoostTimer > 0.08 ? '加速生效中・毋須再按' : '免睇節奏・亮燈再按';
+        if (whipHint) whipHint.textContent = p.stamina < HKPhysicsCore.whipSpec('perfect',true).cost/(HKPhysicsCore.STYLES[p.horse.style.id]||HKPhysicsCore.STYLES.midfield).burstEff ? '體力不足以催策！' : eng.whipCooldown > 0 ? '催策冷卻中' : '免睇節奏・亮燈連續催策';
         if (whipBtn) {
           whipBtn.classList.remove('sweet-glow');
-          whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= HKPhysicsCore.whipSpec('perfect',true).cost/(HKPhysicsCore.STYLES[p.horse.style.id]||HKPhysicsCore.STYLES.midfield).burstEff && p.whipBoostTimer <= 0.08 && eng.whipCooldown <= 0);
+          whipBtn.classList.toggle('wheel-whip-glow', p.stamina >= HKPhysicsCore.whipSpec('perfect',true).cost/(HKPhysicsCore.STYLES[p.horse.style.id]||HKPhysicsCore.STYLES.midfield).burstEff && eng.whipCooldown <= 0);
         }
       } else {
         $('pad-whip-label').textContent = '節奏打鞭';
@@ -2329,7 +2329,7 @@
         tag.textContent = '⚠️ 前馬受阻・請手動移欄望空';
         tag.className = 'status-tag warn';
       } else if (inWheelWhip) {
-        tag.textContent = '🔥 最後200米・加速完結再催策！';
+        tag.textContent = '🔥 最後200米・亮燈連續催策！';
         tag.className = 'status-tag boost';
 
       } else if (p.isFatigued) {

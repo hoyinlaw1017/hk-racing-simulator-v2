@@ -25,3 +25,5 @@
 - V2.6.1 trial: AI policy only; preserve physical core and human input. Use discrete hold/cruise/push, seek cover until attack, plan energy using physical cost. Judge pack spread, drafting, whole-field time gaps and fatigue rather than only winner margin. V3 untouched; retain existing test budgets and separate MQTT revision.
 
 - V2.6.2 candidate 2 authorized for trial despite failed fatigue gate. Preserve explicit trial status; do not claim production balance. Compare whole pack, closer burst, front viability and fatigue; no artificial catch-up or forced player reserve. Retain bounded test budget. V3 untouched.
+
+- V2.6.3: hold is 99% of cruise target, same energy cost. Wheel whip .40s real cooldown and nonstacking refresh; normal whip unchanged. AI preserves stable lines and does not evade trailing horses simply for following. No changes to horse traits, collision or player energy protection. Follow bounded tests; V3 unchanged.
