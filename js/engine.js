@@ -4,11 +4,13 @@ const HKPhysicsCore = (() => {
   const n=(v,f=1)=>Number.isFinite(v)?v:f;
   const LIMIT=19.7, BODY=1.70, CLEAR=.32, WIDTH=1, MIN_LANE=.15, MAX_LANE=6.15;
   const PACE=Object.freeze({hold:.36,cruise:.52,push:1});
+  // Independent pace/energy curves, plus a distinct acceleration and burst response.
+  // Shared geometry, aptitude, stamina accounting and physical speed cap below.
   const STYLES=Object.freeze({
-    front:Object.freeze({gate:1.13,cruise:1.012,highCost:.80,pushGain:.79,burst:.60,burstEff:.94,burstDuration:.92}),
-    stalker:Object.freeze({gate:1.06,cruise:1.004,highCost:.90,pushGain:.88,burst:.96,burstEff:1.04,burstDuration:1}),
-    midfield:Object.freeze({gate:.97,cruise:.998,highCost:.98,pushGain:.96,burst:1.40,burstEff:1.22,burstDuration:1.10}),
-    closer:Object.freeze({gate:.91,cruise:.995,highCost:1.08,pushGain:1.04,burst:1.95,burstEff:1.42,burstDuration:1.20})
+    front:Object.freeze({gate:1.13,cruise:1.012,pace:[.982,1.013,1.094],energy:[.47,.61,1.28],accel:1.06,accelWork:.13,speedWork:1.0,burst:.64,burstEff:.94,burstDuration:.95,fade:.32,fatigueAt:.15,fatigueFloor:.74,burstAt:.14}),
+    stalker:Object.freeze({gate:1.06,cruise:1.004,pace:[.993,1.013,1.087],energy:[.39,.59,1.43],accel:1.00,accelWork:.11,speedWork:.86,burst:1.05,burstEff:1.08,burstDuration:1.05,fade:.26,fatigueAt:.16,fatigueFloor:.73,burstAt:.12}),
+    midfield:Object.freeze({gate:.98,cruise:1.000,pace:[1.000,1.013,1.086],energy:[.33,.56,1.45],accel:1.02,accelWork:.085,speedWork:.65,burst:1.62,burstEff:1.26,burstDuration:1.32,fade:.20,fatigueAt:.17,fatigueFloor:.72,burstAt:.105}),
+    closer:Object.freeze({gate:.96,cruise:1.000,pace:[1.003,1.013,1.091],energy:[.28,.54,1.83],accel:.96,accelWork:.065,speedWork:.48,burst:2.25,burstEff:1.48,burstDuration:1.02,fade:.52,fatigueAt:.145,fatigueFloor:.72,burstAt:.075})
   });
   const traits=r=>STYLES[r.horse?.style?.id]||STYLES.midfield;
   function profile(h,going,form,race={}){
@@ -29,35 +31,55 @@ const HKPhysicsCore = (() => {
     const base=3.7+.065*(rating-75)+.014*(skill-88);
     return clamp(base*traits(r).gate*({perfect:1.22,good:1,slow:.62,early:.48}[quality]||.62),1.2,6.8);
   }
-  function ratio(r,u){
+  // Three command knots per style. Interpolate for API compatibility; human and AI still choose discrete commands.
+  function curve(u,points){
     const x=clamp(u,0,1);
-    return x<=PACE.cruise?1.013+.0633125*(x-PACE.cruise):1.013+.17*(x-PACE.cruise)*traits(r).pushGain*(1+.004*(r.horse.stats.speed-75));
+    if(x<=PACE.hold)return points[0];
+    if(x<=PACE.cruise)return points[0]+(points[1]-points[0])*(x-PACE.hold)/(PACE.cruise-PACE.hold);
+    return points[1]+(points[2]-points[1])*(x-PACE.cruise)/(1-PACE.cruise);
   }
-  function cost(r,u){
-    const x=clamp(u,0,1),high=Math.max(0,(x-PACE.cruise)/(1-PACE.cruise));
-    return .20+1.55*x*x*(1+(traits(r).highCost-1)*high);
+  function ratio(r,u){
+    const s=traits(r),base=curve(u,s.pace);
+    return base+(base>s.pace[1]?(base-s.pace[1])*.004*(r.horse.stats.speed-75):0);
   }
-  const fatigue=e=>.72+.28*Math.sqrt(clamp(e/.18,0,1));
+  function cost(r,u){return curve(u,traits(r).energy);}
+  function fatigueThreshold(r){return clamp(traits(r).fatigueAt-.00065*(r.horse.stats.stamina-75),.10,.21);}
+  function fatigue(r,e){const s=traits(r);return s.fatigueFloor+(1-s.fatigueFloor)*Math.sqrt(clamp(e/fatigueThreshold(r),0,1));}
+  // Single-tap envelope: closer peak is stronger and fades faster; midfield sustains.
+  function burstResponse(r){
+    if(!(r.whipBoostTimer>0))return 0;
+    const s=traits(r),fraction=clamp(r.whipBoostTimer/Math.max(.001,r.whipDuration||r.whipBoostTimer),0,1);
+    return Math.max(0,r.whipPower-1)*(1-s.fade*(1-fraction)*(1-fraction));
+  }
   function laneFactors(r,lane=r.lane){
     const e=r.environment||{},line=clamp((lane-3.15)/3,-1,1),quality=n(e.bias,0)*line;
     return {speed:1+.018*quality,cost:1-.075*quality};
   }
   function target(r,u,boost=0,lane=r.lane){
-    const s=traits(r),reserve=clamp((r.stamina/r.maxStamina)/.20,0,1);
-    // Burst response comes from intrinsic acceleration and current energy, not track position or a scripted finish bonus.
+    const s=traits(r),e=clamp(r.stamina/r.maxStamina,0,1);
     const accel=clamp(.75+.010*(r.horse.stats.accel-50),.65,1.24);
-    return Math.min(LIMIT,r.maxSpeed*(ratio(r,u)+boost*s.burst*accel*Math.sqrt(reserve))*fatigue(r.stamina/r.maxStamina)*laneFactors(r,lane).speed);
+    // At low but positive energy a paid burst can still work; zero energy means zero burst.
+    const reserve=Math.sqrt(clamp(e/s.burstAt,0,1));
+    return Math.min(LIMIT,r.maxSpeed*(ratio(r,u)*fatigue(r,e)+boost*s.burst*accel*reserve)*laneFactors(r,lane).speed);
   }
   function stride(r,u,boost,dist,traffic,simDt){
-    const load=cost(r,u)*100*r.maxSpeed/Math.max(1,dist)*r.stamEff*laneFactors(r).cost;
-    r.stamina=Math.max(0,r.stamina-load*(traffic.drafting?.70:1)*simDt);
-    r.isFatigued=r.stamina/r.maxStamina<.18;
+    const s=traits(r),draft=traffic.drafting?.70:1,old=r.speed;
+    const scale=100*r.maxSpeed/Math.max(1,dist)*r.stamEff*laneFactors(r).cost;
+    // Running work and high-speed maintenance are separate from acceleration work and the paid whip.
+    const extra=Math.max(0,old/r.maxSpeed-ratio(r,u));
+    const runWork=(cost(r,u)+s.speedWork*extra)*scale*draft*simDt;
+    r.stamina=Math.max(0,r.stamina-runWork);
+    const e=r.stamina/r.maxStamina;
+    r.isFatigued=e<fatigueThreshold(r);
     const desired=target(r,u,boost);
     const safe=traffic.aheadGap<7?Math.max(0,traffic.aheadSpeed+Math.max(0,traffic.aheadGap-BODY)*1.4):Infinity;
     const wanted=Math.min(desired,safe);
     r.isBoxed=wanted<desired-.15;
-    const acceleration=3*r.accelPower*(1+Math.max(0,boost)*4*traits(r).burst)*(.78+.22*Math.sqrt(clamp(r.stamina/r.maxStamina/.18,0,1)));
-    return clamp(r.speed+clamp(wanted-r.speed,-5.5*simDt,acceleration*simDt),0,LIMIT);
+    const acceleration=3*r.accelPower*s.accel*(1+Math.max(0,boost)*4*s.burst)*(.78+.22*Math.sqrt(clamp(e/fatigueThreshold(r),0,1)));
+    const speed=clamp(old+clamp(wanted-old,-5.5*simDt,acceleration*simDt),0,LIMIT);
+    const work=s.accelWork*Math.max(0,speed-old)*r.stamEff;
+    r.stamina=Math.max(0,r.stamina-work);
+    return speed;
   }
   function traffic(r,snap,runners){
     let aheadGap=999,aheadSpeed=999,drafting=false;
@@ -135,8 +157,8 @@ const HKPhysicsCore = (() => {
   const TACTICS=Object.freeze({
     front:{opening:.11,kick:.20,settleGap:2,cover:false},
     stalker:{opening:.065,kick:.25,settleGap:7,cover:true},
-    midfield:{opening:.025,kick:.29,settleGap:14,cover:true},
-    closer:{opening:0,kick:.26,settleGap:20,cover:true}
+    midfield:{opening:.025,kick:.34,settleGap:10,cover:true},
+    closer:{opening:0,kick:.24,settleGap:14,cover:true}
   });
   function tactic(r){return TACTICS[r.horse.style.id]||TACTICS.midfield;}
   function packContext(r,snap,runners){
@@ -158,11 +180,11 @@ const HKPhysicsCore = (() => {
   }
   function aiCost(r,u,dist,metres,draft=1){
     const pace=Math.max(.85,ratio(r,u));
-    return cost(r,u)*100/Math.max(1,dist)*metres*r.stamEff*laneFactors(r).cost*draft/pace*1.02;
+    return cost(r,u)*100/Math.max(1,dist)*metres*r.stamEff*laneFactors(r).cost*draft/pace*1.035;
   }
   // A rider may trade some late reserve for a reachable position. No changes to the horse's physical limits.
   function aiReserve(r,remaining,dist){
-    return r.maxStamina*(.12+.035*clamp(remaining/(dist*.35),0,1));
+    return r.maxStamina*(fatigueThreshold(r)*.82+.025*clamp(remaining/(dist*.35),0,1));
   }
   function aiAttack(r,dist,pack){
     const t=tactic(r),remaining=dist-r.x,p=r.x/dist;
@@ -183,7 +205,7 @@ const HKPhysicsCore = (() => {
     const pulse=Math.min(remaining,Math.max(8,r.speed)*.95);
     const pulseExtra=aiCost(r,PACE.push,dist,pulse)-aiCost(r,PACE.cruise,dist,pulse);
     const detached=pack.groupGap>t.settleGap*.55+4||pack.aheadGap>10&&pack.aheadGap<Infinity;
-    const whipFund=Math.min(5,remaining/70)*(t.cover?1:.55);
+    const whipFund=Math.min(7,remaining/65)*(t.cover?1:.55);
     if(attack){
       // Preserve enough energy to keep moving; prefer speed now if the remaining gap warrants it.
       if(r.stamina>reserve+cruiseCost+pulseExtra+whipFund)return PACE.push;
@@ -200,7 +222,7 @@ const HKPhysicsCore = (() => {
     return PACE.cruise;
   }
   function whipSpec(grade,wheel){
-    if(wheel)return {cost:.80,power:1.060,duration:.55,cooldown:.40};
+    if(wheel)return {cost:.65,power:1.060,duration:.70,cooldown:.40};
     if(grade==='perfect')return {cost:2.2,power:1.065,duration:1.35,cooldown:.55};
     if(grade==='good')return {cost:2.9,power:1.040,duration:.92,cooldown:.55};
     return {cost:3.6,power:1.025,duration:.55,cooldown:.55};
@@ -212,10 +234,10 @@ const HKPhysicsCore = (() => {
     if((!wheel&&r.whipBoostTimer>.08)||r.stamina<actualCost)return null;
     r.stamina-=actualCost;
     // Refresh a single boost, never add powers or durations. A wheel tap replaces the previous boost with the wheel spec.
-    r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipAnimTimer=wheel?.24:.35;
+    r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipDuration=spec.duration;r.whipAnimTimer=wheel?.24:.35;
     return spec;
   }
-  return Object.freeze({PACE,STYLES,profile,manual,gateSpeed,target,cost,laneFactors,stride,traffic,laneSafe,planLane,travel,aiPace,aiCost,aiReserve,aiAttack,tactic,packContext,whip,whipSpec});
+  return Object.freeze({PACE,STYLES,profile,manual,gateSpeed,target,cost,laneFactors,stride,burstResponse,fatigueThreshold,traffic,laneSafe,planLane,travel,aiPace,aiCost,aiReserve,aiAttack,tactic,packContext,whip,whipSpec});
 })();
 
 // ============================================================
@@ -909,7 +931,7 @@ const HKRaceEngine = (() => {
         const prevX=r.x;
         let nextX,lateral;
         if(isHorse){
-          const boost=Math.max(0,boostMult-1);
+          const boost=HKPhysicsCore.burstResponse(r);
           r.speed=HKPhysicsCore.stride(r,effort,boost,dist,traffic,simDt);
           ({nextX,lateral}=HKPhysicsCore.travel(r,prior,simDt,curveRatio,resolved,before));
         }else{
@@ -1369,7 +1391,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '3.0.3-riding',
+          physicsRevision: '3.1.0-style-physics',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,
