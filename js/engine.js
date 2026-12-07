@@ -4,33 +4,67 @@ const HKPhysicsCore = (() => {
   const n=(v,f=1)=>Number.isFinite(v)?v:f;
   const LIMIT=19.7, BODY=1.70, CLEAR=.32, WIDTH=1, MIN_LANE=.15, MAX_LANE=6.15;
   const PACE=Object.freeze({hold:.36,cruise:.52,push:1});
-  // Same four attributes and form for all drivers; stamina rating affects capacity once.
-  function profile(h,going,form){
-    const p=h.paddock||{},fit=h.isOverseas?n(h.overseasFit):n(h.surfaceFit)*n(h.goingFit);
+  const STYLES=Object.freeze({
+    front:Object.freeze({gate:1.13,cruise:1.028,highCost:.87,pushGain:.80,burst:.72,burstEff:.90}),
+    stalker:Object.freeze({gate:1.06,cruise:1.013,highCost:.95,pushGain:.94,burst:.92,burstEff:.98}),
+    midfield:Object.freeze({gate:.97,cruise:.995,highCost:1.04,pushGain:1.05,burst:1.12,burstEff:1.06}),
+    closer:Object.freeze({gate:.91,cruise:.980,highCost:1.18,pushGain:1.12,burst:1.36,burstEff:1.14})
+  });
+  const traits=r=>STYLES[r.horse?.style?.id]||STYLES.midfield;
+  function profile(h,going,form,race={}){
+    const p=h.paddock||{},s=STYLES[h.style?.id]||STYLES.midfield;
+    // Surface fit already contains the local surface preference. Overseas fit is separate.
+    const surface=h.isOverseas&&h.preferredSurface? (h.preferredSurface===race.venue?.surface?1.011:.978):n(h.surfaceFit);
+    const fit=clamp(surface*n(h.goingFit)*(h.isOverseas?n(h.overseasFit):1),.86,1.10);
     const speed=16.45+.025*(h.stats.speed-75)+.008*(h.jockey.skill-90)-.020*(h.weight-122);
-    const speedFactor=clamp(n(going.speedMod)*n(p.speedMult)*(1+.50*(fit-1))*form,.89,1.12);
-    const condition=clamp(n(going.staminaMod)*n(p.stamMult)*(h.isOverseas?n(h.overseasStamMult):1),.82,1.18);
-    return {maxSpeed:clamp(speed*speedFactor,13,18.4),maxStamina:clamp((100+.75*(h.stats.stamina-75))*condition*(1-.002*(h.weight-122)),65,145),stamEff:1,energyStress:clamp(1-condition,0,.18),accelPower:clamp(.85+.016*(h.stats.accel-60),.50,1.50)};
+    const speedFactor=clamp(n(going.speedMod)*n(p.speedMult)*(1+.65*(fit-1))*form,.88,1.13);
+    // Going affects common capacity once; individual adaptation and distance affect demand, not another capacity multiplier.
+    const condition=clamp(n(going.staminaMod)*n(p.stamMult)*(h.isOverseas?1+.50*(n(h.overseasStamMult)-1):1),.82,1.18);
+    const stamEff=clamp(1+.95*(1-fit),.90,1.15)*HKData.distanceFit(h,race.distance||1200);
+    return {maxSpeed:clamp(speed*speedFactor*s.cruise,13,18.4),maxStamina:clamp((100+.75*(h.stats.stamina-75))*condition*(1-.002*(h.weight-122)),65,145),stamEff,energyStress:clamp(1-condition,0,.18),accelPower:clamp((.85+.016*(h.stats.accel-60))*(1+.5*(fit-1)),.50,1.60),environment:HKData.raceEnvironment(race.environment)};
   }
   function manual(input){return input.hold?PACE.hold:input.urge?PACE.push:PACE.cruise;}
-  const ratio=u=>.925+.17*clamp(u,0,1);
-  const cost=u=>.20+1.55*clamp(u,0,1)**2;
-  const fatigue=e=>.72+.28*Math.sqrt(clamp(e/.18,0,1));
-  function target(r,u,boost=0){
-    return Math.min(LIMIT,r.maxSpeed*(ratio(u)+boost)*fatigue(r.stamina/r.maxStamina));
+  function gateSpeed(r,quality){
+    const rating=r.horse.stats.gate,skill=r.horse.jockey.gateSkill;
+    const base=3.7+.065*(rating-75)+.014*(skill-88);
+    return clamp(base*traits(r).gate*({perfect:1.22,good:1,slow:.62,early:.48}[quality]||.62),1.2,6.8);
   }
-  // A full race at ordinary pace uses part of the tank. Continuous push costs >100% for an average horse.
-  // No automatic pacing cap, no refill, no finish-line reserve.
-  function stride(r,u,boost,dist,traffic,simDt){
-    const load=cost(u)*100*r.maxSpeed/Math.max(1,dist);
-    const drain=load*(traffic.drafting?.70:1)*simDt;
-    r.stamina=Math.max(0,r.stamina-drain);
+  function ratio(r,u){
+    const x=clamp(u,0,1);
+    return x<=PACE.cruise?1.013+.17*(x-PACE.cruise):1.013+.17*(x-PACE.cruise)*traits(r).pushGain;
+  }
+  function cost(r,u){
+    const x=clamp(u,0,1),high=Math.max(0,(x-PACE.cruise)/(1-PACE.cruise));
+    return .20+1.55*x*x*(1+(traits(r).highCost-1)*high);
+  }
+  const fatigue=e=>.72+.28*Math.sqrt(clamp(e/.18,0,1));
+  function laneFactors(r,lane=r.lane){
+    const e=r.environment||{},line=clamp((lane-3.15)/3,-1,1),quality=n(e.bias,0)*line;
+    return {speed:1+.018*quality,cost:1-.075*quality};
+  }
+  function conditions(r,traffic={},windSign=0,lane=r.lane){
+    const e=r.environment||{},l=laneFactors(r,lane);
+    // Positive wind means headwind on home straight; opposite on back straight, neutral on bends.
+    const wind=clamp(n(e.wind,0)*windSign,-8,8)*(traffic.drafting?.45:1);
+    const heat=Math.max(0,n(e.temperature,22)-26);
+    return {speed:l.speed*(1-.0025*wind),cost:l.cost*(1+.013*wind+.009*heat)};
+  }
+  function target(r,u,boost=0,traffic={},windSign=0,lane=r.lane){
+    const s=traits(r),reserve=clamp((r.stamina/r.maxStamina)/.20,0,1);
+    // Burst response comes from intrinsic acceleration and current energy, not track position or a scripted finish bonus.
+    const accel=clamp(.75+.010*(r.horse.stats.accel-50),.65,1.24);
+    return Math.min(LIMIT,r.maxSpeed*(ratio(r,u)+boost*s.burst*accel*Math.sqrt(reserve))*fatigue(r.stamina/r.maxStamina)*conditions(r,traffic,windSign,lane).speed);
+  }
+  function stride(r,u,boost,dist,traffic,simDt,windSign=0){
+    const load=cost(r,u)*100*r.maxSpeed/Math.max(1,dist)*r.stamEff*conditions(r,traffic,windSign).cost;
+    r.stamina=Math.max(0,r.stamina-load*(traffic.drafting?.70:1)*simDt);
     r.isFatigued=r.stamina/r.maxStamina<.18;
-    const desired=target(r,u,boost);
+    const desired=target(r,u,boost,traffic,windSign);
     const safe=traffic.aheadGap<7?Math.max(0,traffic.aheadSpeed+Math.max(0,traffic.aheadGap-BODY)*1.4):Infinity;
     const wanted=Math.min(desired,safe);
     r.isBoxed=wanted<desired-.15;
-    return clamp(r.speed+clamp(wanted-r.speed,-5.5*simDt,3.0*r.accelPower*simDt),0,LIMIT);
+    const acceleration=3*r.accelPower*(1+Math.max(0,boost)*4*traits(r).burst)*(.78+.22*Math.sqrt(clamp(r.stamina/r.maxStamina/.18,0,1)));
+    return clamp(r.speed+clamp(wanted-r.speed,-5.5*simDt,acceleration*simDt),0,LIMIT);
   }
   function traffic(r,snap,runners){
     let aheadGap=999,aheadSpeed=999,drafting=false;
@@ -61,7 +95,7 @@ const HKPhysicsCore = (() => {
     for(const off of [0,-.42,.42,-.84,.84,-1.26,1.26,-1.68,1.68]){
       const lane=clamp(r.lane+off,MIN_LANE,MAX_LANE);
       if(!laneSafe(r,lane,snap,runners))continue;
-      let score=-Math.abs(lane-r.lane)*1.7-(bend?lane*.45:0);
+      let score=-Math.abs(lane-r.lane)*1.7-(bend?lane*.45:0)+90*(laneFactors(r,lane).speed-laneFactors(r).speed);
       for(const other of runners){
         if(other===r||other.vehicle!=='horse')continue;
         const o=snap.get(other);if(o.finished||Math.abs(o.lane-lane)>=CLEAR+.10)continue;
@@ -87,21 +121,25 @@ const HKPhysicsCore = (() => {
     return {nextX,lateral};
   }
   // AI is only a rider policy. It may plan a budget, but its requests go through the same stride function.
-  function aiPace(r,dist,traffic){
+  function aiPace(r,dist,traffic,pack={}){
     const style=r.horse.style.id,remaining=Math.max(1,dist-r.x),p=r.x/dist;
-    const early={front:.64,stalker:.56,midfield:.49,closer:.43}[style]??.52;
-    const kick={front:.22,stalker:.29,midfield:.34,closer:.38}[style]??.30;
-    const available=Math.max(0,r.stamina-2);
+    const opening={front:.16,stalker:.10,midfield:.04,closer:0}[style]??.04;
+    const cruise={front:.52,stalker:.52,midfield:.49,closer:.43}[style]??.52;
+    const kick={front:.19,stalker:.26,midfield:.32,closer:.29}[style]??.28;
+    const available=Math.max(0,r.stamina-3);
     const draft=traffic.drafting?.70:1;
-    const budget=available*dist/(100*remaining*draft);
-    const sustainable=Math.sqrt(Math.max(0,(budget*1.04-.20)/1.55));
-    if(remaining<=dist*kick)return clamp(sustainable+.035,.36,1);
-    // Preserve enough energy for a planned kick, rather than react to the leader's rank or gap.
-    const plannedKickCost=Math.min(remaining,dist*kick)*100/dist*1.30;
-    const earlyLeft=Math.max(1,remaining-dist*kick);
-    const earlyBudget=Math.max(0,available-plannedKickCost)*dist/(100*earlyLeft*draft);
+    // AI budget estimates energy only; it never modifies actual stride or clamps a player's request.
+    const budget=available*dist/(100*remaining*draft*r.stamEff);
+    const sustainable=Math.sqrt(Math.max(0,(budget*1.02-.20)/(1.55*traits(r).highCost)));
+    if(p<opening)return clamp(style==='front'?.94:.78,.36,1);
+    if(remaining<=dist*kick)return clamp(sustainable+.05,.40,1);
+    const plannedKickCost=kick*100*1.55*traits(r).highCost*r.stamEff;
+    const earlyBudget=Math.max(0,available-plannedKickCost)*dist/(100*Math.max(1,remaining-dist*kick)*draft*r.stamEff);
     const earlyLimit=Math.sqrt(Math.max(0,(earlyBudget-.20)/1.55));
-    return clamp(Math.min(early+.04*(r.maxStamina-100)/25,earlyLimit+.04),.36,.76);
+    const gap=Math.max(0,(pack.leadX??r.x)-r.x);
+    // A closer cannot wait indefinitely if the pack is already escaping; front runners defend a reachable lead.
+    const correction=style==='front'&&gap>3?.10:gap>dist*.035?.08:0;
+    return clamp(Math.min(cruise+correction,earlyLimit+.06),.36,.78);
   }
   function whipSpec(grade,wheel){
     if(wheel)return {cost:1.8,power:1.060,duration:.95,cooldown:.95};
@@ -111,11 +149,12 @@ const HKPhysicsCore = (() => {
   }
   function whip(r,grade,wheel){
     const spec=whipSpec(grade,wheel);
-    if(r.whipBoostTimer>.08||r.stamina<spec.cost)return null;
-    r.stamina-=spec.cost;r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipAnimTimer=wheel?.24:.35;
+    const actualCost=spec.cost/traits(r).burstEff;
+    if(r.whipBoostTimer>.08||r.stamina<actualCost)return null;
+    r.stamina-=actualCost;r.whipPower=spec.power;r.whipBoostTimer=spec.duration;r.whipAnimTimer=wheel?.24:.35;
     return spec;
   }
-  return Object.freeze({PACE,profile,manual,target,stride,traffic,laneSafe,planLane,travel,aiPace,whip,whipSpec});
+  return Object.freeze({PACE,STYLES,profile,manual,gateSpeed,target,cost,conditions,laneFactors,stride,traffic,laneSafe,planLane,travel,aiPace,whip,whipSpec});
 })();
 
 // ============================================================
@@ -178,8 +217,7 @@ const HKRaceEngine = (() => {
           ? [{ id: this.localPlayerId, name: '你', horseNum: this.playerHorseNum, vehicle: defaultVehicle, overseasMode: defaultOverseasMode }]
           : []);
       this.humanPlayers = humanList;
-      this.casualJockey = this.mode === 'jockey' && !(options.humanPlayers && options.humanPlayers.length) && options.difficulty !== 'standard';
-      this.difficulty = this.mode !== 'jockey' ? 'not-applicable' : this.casualJockey ? 'assisted' : 'standard';
+      this.difficulty = this.mode === 'jockey' ? 'standard' : 'not-applicable';
       this.controllers = {};
       humanList.forEach(hp => {
         this.controllers[hp.id] = {
@@ -368,14 +406,14 @@ const HKRaceEngine = (() => {
         // 檔位對應初始跑道 (內檔靠 0 欄，外檔靠外疊)
         const startLane = ((horse.draw - 1) / Math.max(1, numHorses - 1)) * (NUM_LANES - 1.4) + 0.2;
 
-        let maxSpeed=16.45,maxStamina=100,stamEff=1,accelPower=1,energyStress=0;
+        let maxSpeed=16.45,maxStamina=100,stamEff=1,accelPower=1,energyStress=0,environment=HKData.raceEnvironment(this.race.environment);
         // 臨場正常浮動 (±2%) + 11% 真實爆冷火花 (讓大熱與大勇馬表現可靠，同時保留真實賽馬爆冷魅力！)
         const upsetSpark = this._rng() < 0.11 ? (this._rng() < 0.60 ? 0.016 : -0.012) : 0.0;
         let raceDayForm = this._rand(0.988, 1.012) + upsetSpark;
 
         // Standard horses use only the new core. Legacy profile remains confined to entertainment vehicles.
         if(vehicle==='horse'){
-          const p=HKPhysicsCore.profile(horse,going,raceDayForm);
+          const p=HKPhysicsCore.profile(horse,going,raceDayForm,this.race);
           maxSpeed=p.maxSpeed;maxStamina=p.maxStamina;stamEff=p.stamEff;accelPower=p.accelPower;energyStress=p.energyStress;raceDayForm=1;
         }
 
@@ -409,6 +447,7 @@ const HKRaceEngine = (() => {
           stamina: maxStamina,
           maxStamina,
           stamEff,
+          environment,
           energyStress: vehicle === 'horse' ? energyStress : 0,
           accelPower,
           stridePhase: this._rng() * Math.PI * 2,
@@ -540,9 +579,7 @@ const HKRaceEngine = (() => {
         if (reaction <= 0.24) {
           ctrl.gateQuality = 'perfect';
           ctrl.stats.gateGrade = '神速出閘 (S)';
-          runner.speed = Math.max(runner.speed, 4.8);
-          runner.whipBoostTimer = 0.9;
-          runner.whipPower = 1.045;
+          runner.speed = Math.max(runner.speed, HKPhysicsCore.gateSpeed(runner,'perfect'));
           if (isLocal) {
             HKSound.playWhip(true);
             // 多人聯機時不將個人出閘評述廣播成「你」，只於單人模式播報
@@ -554,7 +591,7 @@ const HKRaceEngine = (() => {
         } else {
           ctrl.gateQuality = 'good';
           ctrl.stats.gateGrade = '穩健出閘 (A)';
-          runner.speed = Math.max(runner.speed, 3.8);
+          runner.speed = Math.max(runner.speed, HKPhysicsCore.gateSpeed(runner,'good'));
           if (isLocal) HKSound.playClick();
           return emitFeedback('gate', { type: 'good', text: '👍 穩健出閘！' });
         }
@@ -764,14 +801,6 @@ const HKRaceEngine = (() => {
             if (inp.up !== inp.down) r.lane = clamp(r.lane + (inp.down ? 1 : -1) * laneSpeed * clampedDt, 0.15, NUM_LANES - 0.85);
             r.targetLane = r.lane;
             r.assistLaneTimer = 0;
-          } else if (!isVehicle && this.casualJockey) {
-            r.assistLaneTimer -= clampedDt;
-            if (r.assistLaneTimer <= 0) {
-              r.targetLane = traffic.aheadGap < 20 && traffic.aheadSpeed < HKPhysicsCore.target(r,HKPhysicsCore.manual(inp))-.12
-                ? HKPhysicsCore.planLane(r,before,this.runners,HKPhysicsCore.target(r,HKPhysicsCore.manual(inp)),inBend) : r.lane;
-              r.assistLaneTimer = 0.32;
-            }
-            r.lane += clamp(r.targetLane - r.lane, -laneSpeed * clampedDt, laneSpeed * clampedDt);
           } else {
             r.targetLane = r.lane;
             r.assistLaneTimer = 0;
@@ -816,7 +845,8 @@ const HKRaceEngine = (() => {
         let nextX,lateral;
         if(isHorse){
           const boost=Math.max(0,boostMult-1);
-          r.speed=HKPhysicsCore.stride(r,effort,boost,dist,traffic,simDt);
+          const windSign=isStraightCourse?1:inBend?0:modRem<=straightLen?1:-1;
+          r.speed=HKPhysicsCore.stride(r,effort,boost,dist,traffic,simDt,windSign);
           ({nextX,lateral}=HKPhysicsCore.travel(r,prior,simDt,curveRatio,resolved,before));
         }else{
           // Existing entertainment vehicle behaviour is not part of the horse rewrite.
@@ -931,15 +961,10 @@ const HKRaceEngine = (() => {
         // Consume the same gate draw for every entrant, even a human-controlled one.
         const gateNoise=this._rand(-0.6,0.8);
         if (hCtrl) {
-          r.speed = r.vehicle !== 'horse' ? (hCtrl.gateQuality === 'early' ? 6.2 : 7.6) : (hCtrl.gateQuality === 'early' ? 1.5 : 2.4);
+          r.speed = r.vehicle !== 'horse' ? (hCtrl.gateQuality === 'early' ? 6.2 : 7.6) : HKPhysicsCore.gateSpeed(r,hCtrl.gateQuality==='early'?'early':'slow');
         } else {
-          const stId = r.horse.style.id;
-          const gateStyleMod = stId === 'front' ? 1.50
-            : stId === 'stalker' ? 0.65
-            : stId === 'midfield' ? -0.45
-            : -1.35;
-          const gateBurst = 7.4 + (r.horse.stats.gate - 60) * 0.075 + gateStyleMod + gateNoise;
-          r.speed = clamp(gateBurst * 0.36, 1.8, 4.2);
+          const chance=.45+(r.horse.jockey.gateSkill-88)*.012;
+          r.speed=HKPhysicsCore.gateSpeed(r,gateNoise<(-.6+1.4*clamp(chance,.15,.78))?'perfect':'good');
         }
       }
 
@@ -991,11 +1016,11 @@ const HKRaceEngine = (() => {
 
     // The rider policy never alters physical abilities. Both difficulty selections use the same AI.
     _updateAI(r,remaining,progress,inBend,dt,traffic,packInfo,before){
-      const effort=HKPhysicsCore.aiPace(r,this.race.distance,traffic);
+      const effort=HKPhysicsCore.aiPace(r,this.race.distance,traffic,packInfo);
       r.aiWhipTimer-=dt;
       const wheel=remaining<=200;
       const closing=remaining<=this.race.distance*.32;
-      const surplus=r.stamina-100*remaining/this.race.distance*.88;
+      const surplus=r.stamina-100*remaining/this.race.distance*.88*r.stamEff;
       if(closing&&!traffic.boxed&&r.aiWhipTimer<=0&&r.whipBoostTimer<=.08&&(wheel||r.aiWhipsUsed<12)&&surplus>2){
         const roll=r.aiRng(),skill=clamp((r.horse.jockey.whipSkill-70)/50,.2,.65);
         const grade=wheel||roll<skill?'perfect':roll<.86?'good':'miss';
@@ -1007,11 +1032,11 @@ const HKRaceEngine = (() => {
         const desired=HKPhysicsCore.target(r,effort);
         r.aiLaneTimer=.30+r.aiRng()*.32;
         const anticipate=traffic.aheadGap<22&&traffic.aheadSpeed<desired-.12;
-        if(traffic.boxed||anticipate||inBend){
+        if(traffic.boxed||anticipate||inBend||Math.abs(r.environment?.bias||0)>.35){
           r.targetLane=HKPhysicsCore.planLane(r,before,this.runners,desired,inBend);
         }
       }
-      r.lane+=clamp(r.targetLane-r.lane,-1.85*dt,1.85*dt);
+      r.lane+=clamp(r.targetLane-r.lane,-2.65*dt,2.65*dt);
       return effort;
     }
 
@@ -1265,7 +1290,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '3.0.0-physics-preview1',
+          physicsRevision: '3.0.0-physics-preview2',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,

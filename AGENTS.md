@@ -33,3 +33,5 @@
 - AI2 calibration: compress speed/weight/jockey and stamina slopes around unchanged representative baselines, no rank-dependent boosts. Engine and MQTT revision 2.5.0-ai2.
 
 - Physics preview: do not merge to production until user riding validation. All horse forces and energy must be shared across human/AI; no hidden player effort cap, no mandatory reserve, no rank rubber band. Assisted steering is not AI difficulty. Maximum20 races, 24000 steps each,15s total per test batch; do not repeat endlessly. No Firebase usage.
+
+- Physics Preview 2: style traits are physical (gate/cruise/high-effort cost/whip response), not rank bonuses. Weather/going/lane bias stored on race snapshots, no live API or Firebase requests. Unified AI, manual steering, no forced energy reserve. Validate correct vs wrong tactics before merge; no claim of balance based only on average margin.

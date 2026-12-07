@@ -1319,6 +1319,7 @@
     $('banner-distance').textContent = `${r.distance}米${r.venue.id === 'st_turf' && r.distance === 1000 ? ' (直路賽)' : ''}`;
     $('banner-going').textContent = r.going.name;
     $('banner-going').style.color = r.going.color;
+    $('banner-environment').textContent=HKData.describeEnvironment(r.environment);
     $('banner-prize').textContent = fmtMoney(r.prize);
     $('banner-tips').textContent = r.tipsterPicks.join(' - ');
   }
@@ -1550,7 +1551,7 @@
       ? `${h.paddock.text}（外隊遠征香港，實際場地與轉彎適應力開跑後方見分曉！）`
       : h.paddock.text;
     $('insp-trackwork').textContent = h.trackwork;
-    $('insp-style-desc').textContent = h.style.desc;
+    $('insp-style-desc').textContent = h.style.desc+'｜'+(HKData.distanceFit(h,state.race.distance)>1?'途程不合：耗力較高':'途程適性正常／未有記錄');
 
     // 外隊馬匹專屬：在馬匹檢視卡底部顯示「買起策騎權／接受練馬師邀請」互動列
     const inspCard = $('horse-inspector');
@@ -2112,7 +2113,7 @@
       localPlayerId: isMpHost() ? HKMultiplayer.getMyId() : 'local',
       playerHorseNum: state.mode === 'jockey' ? state.jockeyMountNum : null,
       vehicleType: state.mode === 'jockey' ? state.jockeyVehicle : 'horse',
-      difficulty: $('jockey-difficulty')?.value || 'assisted',
+      difficulty: 'standard',
       overseasMode: state.mode === 'jockey' ? soloOverseasMode : null,
       humanPlayers: mpHumanPlayers,
       betHorseNums: betHorseNumsArr,
