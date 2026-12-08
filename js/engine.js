@@ -7,7 +7,7 @@ const HKPhysicsCore = (() => {
   // Independent pace/energy curves, plus a distinct acceleration and burst response.
   // Shared geometry, aptitude, stamina accounting and physical speed cap below.
   const STYLES=Object.freeze({
-    front:Object.freeze({gate:1.13,cruise:1.012,pace:[.982,1.013,1.094],energy:[.47,.61,1.28],accel:1.06,accelWork:.13,speedWork:1.0,burst:.64,burstEff:.94,burstDuration:.95,fade:.32,fatigueAt:.15,fatigueFloor:.74,burstAt:.14}),
+    front:Object.freeze({gate:1.13,cruise:1.012,pace:[.982,1.013,1.094],energy:[.47,.59,1.23],accel:1.06,accelWork:.13,speedWork:.90,burst:.88,burstEff:1.02,burstDuration:1.10,fade:.32,fatigueAt:.15,fatigueFloor:.74,burstAt:.12}),
     stalker:Object.freeze({gate:1.06,cruise:1.004,pace:[.993,1.013,1.087],energy:[.39,.59,1.43],accel:1.00,accelWork:.11,speedWork:.86,burst:1.05,burstEff:1.08,burstDuration:1.05,fade:.26,fatigueAt:.16,fatigueFloor:.73,burstAt:.12}),
     midfield:Object.freeze({gate:.98,cruise:1.000,pace:[1.000,1.013,1.086],energy:[.33,.56,1.45],accel:1.02,accelWork:.085,speedWork:.65,burst:1.62,burstEff:1.26,burstDuration:1.32,fade:.20,fatigueAt:.17,fatigueFloor:.72,burstAt:.105}),
     closer:Object.freeze({gate:.99,cruise:1.006,pace:[1.007,1.013,1.091],energy:[.28,.54,2.03],accel:1.01,accelWork:.065,speedWork:.48,burst:2.48,burstEff:1.48,burstDuration:1.02,fade:.42,fatigueAt:.145,fatigueFloor:.72,burstAt:.075})
@@ -105,7 +105,7 @@ const HKPhysicsCore = (() => {
     r.isFatigued=e<fatigueThreshold(r);
     const desired=target(r,u,boost);
     const safe=traffic.aheadGap<7?Math.max(0,traffic.aheadSpeed+Math.max(0,traffic.aheadGap-BODY)*1.4):Infinity;
-    const wanted=Math.min(desired,safe);
+    const wanted=Math.min(desired,safe,r.gateWaiting?r.gateWaitingSpeed:Infinity);
     r.isBoxed=wanted<desired-.15;
     const acceleration=3*r.accelPower*s.accel*(1+Math.max(0,boost)*4*s.burst)*(.78+.22*Math.sqrt(clamp(e/fatigueThreshold(r),0,1)));
     const speed=clamp(old+clamp(wanted-old,-5.5*simDt,acceleration*simDt),0,wheelSpeedLimit(r));
@@ -678,6 +678,7 @@ const HKRaceEngine = (() => {
         const reaction = this.elapsedReal - this.gateOpenTime;
         const isMoto = runner.vehicle === 'moto';
         const isF1 = runner.vehicle === 'f1';
+        if(!isMoto&&!isF1)runner.gateReleaseAt=this.elapsedReal;
         if (isMoto || isF1) {
           ctrl.gateQuality = 'perfect';
           ctrl.stats.gateGrade = isF1 ? 'F1 彈射起步 (S)' : '重機彈離合 (S)';
@@ -853,7 +854,8 @@ const HKRaceEngine = (() => {
       }
 
       // AI reacts within the same grade windows as a human, starting from the same
-      // slow fallback speed. Late/missed reactions do not receive a retroactive distance bonus.
+      // slow fallback speed. The waiting-speed ceiling is released at the event.
+      // Late/missed reactions do not receive a retroactive distance bonus.
       for(const r of this.runners){
         if(!r.pendingAIGate||this.elapsedReal+1e-9<r.pendingAIGate.at)continue;
         const event=r.pendingAIGate;r.pendingAIGate=null;
@@ -971,6 +973,7 @@ const HKRaceEngine = (() => {
         const prevX=r.x;
         let nextX,lateral;
         if(isHorse){
+          r.gateWaiting=Number.isFinite(r.gateReleaseAt)&&this.elapsedReal+1e-9<r.gateReleaseAt;
           const boost=HKPhysicsCore.burstResponse(r);
           r.speed=HKPhysicsCore.stride(r,effort,boost,dist,traffic,simDt);
           ({nextX,lateral}=HKPhysicsCore.travel(r,prior,simDt,curveRatio,resolved,before));
@@ -1088,9 +1091,11 @@ const HKRaceEngine = (() => {
         const gateNoise=this._rand(-0.6,0.8);
         if (hCtrl) {
           r.speed = r.vehicle !== 'horse' ? (hCtrl.gateQuality === 'early' ? 6.2 : 7.6) : HKPhysicsCore.gateSpeed(r,hCtrl.gateQuality==='early'?'early':'slow');
+          if(r.vehicle==='horse'){r.gateWaitingSpeed=r.speed;r.gateReleaseAt=this.gateOpenTime+this.gateWindowDuration;}
         } else {
           const event=HKPhysicsCore.aiGateEvent(r,(gateNoise+.6)/1.4);
           r.speed=HKPhysicsCore.gateSpeed(r,event.quality==='early'?'early':'slow');
+          r.gateWaitingSpeed=r.speed;r.gateReleaseAt=this.gateOpenTime+(event.quality==='early'?this.gateWindowDuration:event.reaction);
           if(event.quality==='early'){
             r.aiGateQuality='early';
             this._recordInput(r.horse.number,'ai_gate',{category:'gate',type:'early',reaction:0});
@@ -1423,7 +1428,7 @@ const HKRaceEngine = (() => {
           events: this.replayEvents,
           winnerTime: winner.finishTime,
           engineVersion: 2,
-          physicsRevision: '3.1.1-gate-wheel',
+          physicsRevision: '3.1.2-front-gate',
           difficulty: this.difficulty,
           seed: this.seed,
           inputEvents: this.replayInputs,

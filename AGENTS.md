@@ -33,3 +33,5 @@
 - V2.7 revised acceptance (2026-12-07): running style is a physical tendency, not a prescribed tactic. Do not require a particular strategy to win even for its namesake style; do not target equal win rates. Verify viable alternatives across pace, traffic, surface and distance, and preserve player freedom. Single-horse matrix is diagnostic only. Assess comparative trade-offs and field-wide margins/fatigue; no rank or stage-based physical bonus. Scripted scenarios are diagnostics, not live AI behavior or proof of balance. V3 untouched.
 
 - V2.7.1 candidate: preserve natural draw/track tradeoffs; no draw-based initial rank. Seeded gate outcomes depend primarily on horse gate stat; actual movement determines rank. Wheel-only individual soft speed ceiling; keep ordinary whip and cooldown unchanged. No V3 changes. Candidate only until trial approval.
+
+- V2.7.2: V2.7.1 closer trait object is reference and frozen; modify one style per phase, no equal-win or forced tactics gate. Front-only changes tested separately from common gate repair. Preserve natural draw tradeoffs. Candidate until approval; V3 untouched.

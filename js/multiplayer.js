@@ -7,8 +7,8 @@
 
 const HKMultiplayer = (() => {
   const MAX_PLAYERS = 4;
-  const TOPIC_ROOT = 'hkracing26/v2-gate-wheel-311'; // isolated from incompatible legacy versions
-  const PHYSICS_REVISION = '3.1.1-gate-wheel';
+  const TOPIC_ROOT = 'hkracing26/v2-front-gate-312'; // isolated from incompatible legacy versions
+  const PHYSICS_REVISION = '3.1.2-front-gate';
   const RACE_GRACE_MS = 120000, IDLE_GRACE_MS = 600000;
   const HOST_WARN_MS = 12000, SNAP_BUFFER_SEC = 0.16, MAX_PREDICT_SEC = 0.10;
   const SNAP_BUFFER_SIZE = 24;

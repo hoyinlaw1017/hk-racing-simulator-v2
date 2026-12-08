@@ -247,3 +247,7 @@ V2.7 candidate validation: running style is a tendency, not a mandatory strategy
 
 ### V2.7.1 Gate & Wheel Whip（候選版）
 檔位只決定初始橫向位置；實際移動前不顯示名次。AI依出閘能力及確定性隨機數產生四種出閘事件。車輪鞭依速度及爆發能力突破原有19.7m/s上限。詳見[測試記錄](docs/gate-wheel-2.7.1.md)。
+
+
+### V2.7.2 Front Runner Reference（候選）
+鎖定後上、前置及中置專屬參數，只改善放頭巡航及催策效率；另獨立修正等待出閘時提前加速的問題。[測試紀錄](docs/front-reference-2.7.2.md)。
